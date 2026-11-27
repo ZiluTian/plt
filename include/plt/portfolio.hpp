@@ -40,7 +40,8 @@ class Portfolio {
       p.qty = d;
       p.avgCost = price;
     } else if ((p.qty > 0) == (d > 0)) {
-      // Adding to the position: re-average.
+      // Adding to the position: re-average. Integer division truncates:
+      // error < 1 cent per add (storing total cost instead would remove it).
       p.avgCost = (p.avgCost * p.qty + price * d) / (p.qty + d);
       p.qty += d;
     } else {

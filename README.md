@@ -79,6 +79,19 @@ tests/                self-contained test harness + 18 tests
 docs/book/            the book (one chapter per stage + glossary)
 ```
 
+## Reading the code
+
+The headers are written for a reader who knows C++ but not trading: every
+non-obvious idiom is commented in place — the `Fn&&` forwarding reference
+and type-erased handler storage in `event_bus.hpp`, the integer-cents
+rounding boundaries in `types.hpp` and `synthetic_feed.hpp`, the two
+different risk-boundary choices (strict vs. inclusive) in
+`risk_manager.hpp`, the price-time book structure and its documented
+costs in `matching_engine.hpp`, the 252/√-time annualization and the
+VaR/CVaR order statistics in `analytics.hpp`. Each comment points at the
+book chapter that carries the full reasoning; the book's chapters are,
+in turn, the build log of exactly these files.
+
 ## The book
 
 Start with [00 — Roadmap](docs/book/00-roadmap.md), which maps every stage

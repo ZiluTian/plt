@@ -32,7 +32,7 @@ class SyntheticFeed {
                 double dailyVol, std::int64_t ticksPerDay, double arphi)
       : rng_(static_cast<std::uint64_t>(seed)), sym_(symbol),
         logS_(std::log(s0Dollars)),
-        perTickVol_(dailyVol / std::sqrt(static_cast<double>(ticksPerDay))),
+        perTickVol_(dailyVol / std::sqrt(static_cast<double>(ticksPerDay))),  // volatility scales as sqrt(time): per-tick = daily / sqrt(ticks per day)
         tpd_(ticksPerDay), phi_(arphi) {
     logS_prev_ = logS_;
     pickDrift();
@@ -46,11 +46,11 @@ class SyntheticFeed {
       regimeTicksLeft_ -= tpd_;
       if (regimeTicksLeft_ <= 0) pickDrift();
     }
-    const double z = g_(rng_);
-    const double innov = perTickVol_ * z + phi_ * (logS_ - logS_prev_);
+    const double z = g_(rng_);  // one standard-normal draw (g_ is a distribution object; the call takes the engine)
+    const double innov = perTickVol_ * z + phi_ * (logS_ - logS_prev_);  // AR(1): noise + phi * previous tick's return (short-horizon momentum)
     logS_prev_ = logS_;
     logS_ += perTickDrift_ + innov;
-    Cents last = static_cast<Cents>(std::llround(std::exp(logS_) * 100.0));
+    Cents last = static_cast<Cents>(std::llround(std::exp(logS_) * 100.0));  // exp(log S) = price in dollars; *100 + round -> cents (the feed's one rounding boundary)
     if (last < 100) last = 100;  // keep the quote sane (1.00)
     const Cents half = 1 + static_cast<Cents>(rng_() % 3);  // 1..3 cents
     const Shares depth = 300 + static_cast<Shares>(rng_() % 4700);
@@ -75,7 +75,7 @@ class SyntheticFeed {
   // a stand-in for the trend/persistence a trend strategy profits from.
   void pickDrift() {
     static const double drifts[] = {-0.030, -0.015, -0.005, 0.000, 0.005, 0.015, 0.030};
-    perTickDrift_ = drifts[rng_() % 7] / static_cast<double>(tpd_);
+    perTickDrift_ = drifts[rng_() % 7] / static_cast<double>(tpd_);  // per-session drift converted to per-tick
     regimeTicksLeft_ = (10 + rng_() % 16) * tpd_;
   }
 

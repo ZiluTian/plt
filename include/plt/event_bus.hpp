@@ -22,6 +22,28 @@ namespace plt {
 //    (docs/book/11-from-prototype-to-production.md).
 class EventBus {
  public:
+  // Register a handler for events of type EventT.
+  //
+  // Fn&& is a *forwarding reference*, not an rvalue reference: Fn is
+  // deduced from the argument, so the parameter binds to lvalues AND
+  // rvalues, and reference collapsing decides what it is:
+  //   named lambda (lvalue) -> Fn deduced as T& -> parameter is T&  -> copied
+  //   temporary  (rvalue)   -> Fn deduced as T   -> parameter is T&& -> moved
+  // (There is no "reference to a reference": & and && collapse, and an
+  // lvalue-reference component anywhere in the chain wins.)
+  // std::forward<Fn> propagates that value category, so make_shared moves
+  // the handler when it may and copies it when it must.
+  //
+  // The handler is heap-allocated once (shared_ptr) and stored as a
+  // type-erased std::function<void(const void*)> under
+  // type_index(typeid(EventT)) — the runtime identity of the event TYPE,
+  // so one map serves every event type. The wrapper's static_cast is
+  // unchecked by design: the key IS the invariant — this handler only
+  // ever receives pointers from publish<EventT> for this same EventT.
+  // Costs: one allocation per subscription (wiring time, never the hot
+  // path); per event, a map lookup plus two indirections, no inlining
+  // across the handler boundary. Full reasoning + interview framing:
+  // docs/book/03-events.md (knowledge box) and 14-interview-readiness.md.
   template <typename EventT, typename Fn>
   void subscribe(Fn&& fn) {
     auto holder = std::make_shared<Fn>(std::forward<Fn>(fn));

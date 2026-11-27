@@ -61,10 +61,13 @@ class SmaCrossStrategy : public Strategy {
     const double sl = static_cast<double>(sumSlow_) / slow_;
     if (prevFast_ > 0.0) {
       const bool longNow = (f > sl);
+      // A CHANGE of the boolean is the cross: we trade on the cross, not
+      // on the level (a level would fire every tick while f > sl).
       if (longNow != wasLong_) {
         wasLong_ = longNow;
         const Shares target = longNow ? shares_ : 0;
         const Shares delta = target - pf_.position(symbol_);
+        // One order at a time: no pyramiding on a stale signal.
         if (delta != 0 && open_.empty()) {
           // Reserve the order id BEFORE submitting: the order can fill
           // (or be rejected) synchronously inside oms_.order(), so its

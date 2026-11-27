@@ -52,6 +52,11 @@ template parameter (or `auto`). (Classic interview question; the
 one-sentence answer: "it is a forwarding reference — deduction picks the
 value category, and `std::forward` propagates it to the callee.")
 
+A condensed version of this box lives in the comment on `subscribe` in
+`include/plt/event_bus.hpp` — the code is the first place a reader meets
+it, and it is written to stand alone for a C++ reader who never opens
+the book.
+
 The payload vocabulary (all of it):
 
 | Event | Who publishes | Who cares |

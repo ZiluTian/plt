@@ -17,10 +17,15 @@ namespace plt {
 using Cents  = std::int64_t;   // 1/100 of a display currency unit
 using Shares = std::int64_t;   // share count (negative = short)
 
+// Round a dollar amount to integer cents. std::llround rounds to the
+// nearest integer (a plain static_cast would truncate toward zero). This
+// and the feed's price->cents conversion are the only two places in the
+// system where a double becomes a Cents.
 inline Cents dollars(double d) { return static_cast<Cents>(std::llround(d * 100.0)); }
 inline double cents(Cents c)   { return static_cast<double>(c) / 100.0; }
 
-// Format 123456 -> "1234.56"
+// Format 123456 -> "1234.56": pad to at least 3 digits (5 -> "005"),
+// then insert the decimal point two digits from the right.
 inline std::string fmt(Cents c) {
   bool neg = c < 0;
   if (neg) c = -c;

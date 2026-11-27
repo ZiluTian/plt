@@ -41,11 +41,14 @@ class RiskManager {
     if (o.qty <= 0) { reason = "non-positive quantity"; return false; }
     const Shares cur = pf_.position(o.symbol);
     const Shares next = (o.side == Side::BUY) ? cur + o.qty : cur - o.qty;
+    // llabs: |.| for long long. Strict >: a position of EXACTLY the limit
+    // passes (pinned by tests/test_risk.cpp).
     if (std::llabs(next) > lim_.maxPositionPerSymbol) {
       reason = "position limit would be breached";
       return false;
     }
     if (lim_.maxOrderNotional > 0) {
+      // notional = qty * price: the order's dollar size.
       // Market orders are sized at the last traded price (best available).
       const Cents px = (o.type == OrderType::LIMIT) ? o.limitPrice : lastPrice_;
       if (px > 0 && o.qty * px > lim_.maxOrderNotional) {
@@ -67,6 +70,9 @@ class RiskManager {
         bus_.publish(TradingResumed{"new trading day", s.tick});
       }
     }
+    // Inclusive <=: a loss of exactly the limit already halts — the
+    // boundary belongs to the risk side (contrast the strict > position
+    // check above; both choices are pinned by tests).
     if (lim_.maxDailyLoss > 0 && !halted_ &&
         equity <= dayStartEquity_ - lim_.maxDailyLoss) {
       halted_ = true;

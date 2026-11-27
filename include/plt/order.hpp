@@ -9,7 +9,10 @@ using OrderId = std::int64_t;
 
 enum class Side        { BUY, SELL };
 enum class OrderType   { LIMIT, MARKET };
-enum class TimeInForce { GTC, IOC };
+enum class TimeInForce {
+  GTC,  // good-'til-cancelled: rests on the book until filled or cancelled
+  IOC   // immediate-or-cancel: fill now, cancel the unfilled remainder
+};
 enum class OrderState  {
   PENDING,          // created, not yet risk-checked
   ACCEPTED,         // passed risk, routed to the exchange
@@ -43,7 +46,7 @@ struct Order {
   TimeInForce tif        = TimeInForce::GTC;
   OrderState  state      = OrderState::PENDING;
   Shares      filledQty  = 0;
-  Cents       avgFillPrice = 0;
+  Cents       avgFillPrice = 0;  // running VWAP of this order's fills (recomputed per fill by the engine)
   Cents       fees       = 0;
   std::string note;           // reject reason / cancel reason
 };

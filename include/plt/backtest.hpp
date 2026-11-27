@@ -71,7 +71,7 @@ class Backtester {
       pf_->mark(s.symbol, s.last);     // 3
       risk_->onSnapshot(s, pf_->equity());  // 4
       res.equity.push_back(pf_->equity());  // 5
-      res.position.push_back(pf_->position("SYNT"));
+      res.position.push_back(pf_->position("SYNT"));  // "SYNT": the prototype's single symbol
       res.cash.push_back(pf_->cash());
     }
     res.realizedPerFill = realized_;
@@ -85,6 +85,9 @@ class Backtester {
   const BacktestConfig& config() const { return cfg_; }
 
  private:
+  // Wiring order is load-bearing (ch. 03/09): the OMS subscribes to Fill in
+  // its own constructor, so its handler runs before the realized-delta
+  // capture registered below, which runs before the strategy's handlers.
   void wire() {
     auto inst = Instrument{"SYNT", "Synthetic index equity", 1, 1};
     instruments_["SYNT"] = inst;

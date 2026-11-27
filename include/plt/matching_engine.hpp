@@ -75,8 +75,11 @@ class MatchingEngine {
   std::int64_t fillCount() const { return fills_; }
 
  private:
-  struct Rest { OrderId id; Shares qty; };
+  struct Rest { OrderId id; Shares qty; };  // one resting order; the price is the map key, so Rest needs only id + qty
 
+  // O(n) linear scan within the level — the documented cost of cancel.
+  // (An id->index map would make it O(1), but it must be rebuilt on every
+  // fill; at this scale the scan wins.)
   template <typename BookT>
   static void removeFrom(BookT& book, Cents price, OrderId id) {
     auto level = book.find(price);
@@ -126,6 +129,8 @@ class MatchingEngine {
 
   void crossAsBuyer(const Order& o) {
     auto& rec = orders_.at(o.id);
+    // A market order has no price cap: any fill price is acceptable (hence
+    // the sentinel). A limit order never fills beyond its limit.
     const Cents cap = (o.type == OrderType::LIMIT) ? o.limitPrice
                                                    : std::numeric_limits<Cents>::max();
     while (rec.filledQty < o.qty) {
@@ -192,7 +197,7 @@ class MatchingEngine {
     auto& rec = orders_.at(id);
     const Shares before = rec.filledQty;
     rec.filledQty += qty;
-    rec.avgFillPrice = (rec.avgFillPrice * before + price * qty) / rec.filledQty;
+    rec.avgFillPrice = (rec.avgFillPrice * before + price * qty) / rec.filledQty;  // running VWAP of fills; integer division truncates (< 1 cent)
     const Cents fee = fee_ * qty;
     rec.fees += fee;
     fills_++;
@@ -223,7 +228,10 @@ class MatchingEngine {
                                                : "IOC remainder cancelled";
       bus_.publish(OrderUpdate{o.id, OrderState::CANCELLED, rec.note});
     } else {
-      // Rest on the book at the limit price (price-time: back of the level).
+      // Rest on the book at the limit price. Re-add the remainder at the
+      // BACK of the level: nothing else can have entered this level during
+      // the synchronous consumption loop, so the back IS its original time
+      // position (price-time priority preserved).
       rec.state = OrderState::WORKING;
       if (o.side == Side::BUY)
         bids_[o.limitPrice].push_back(Rest{o.id, o.qty - rec.filledQty});
@@ -238,7 +246,9 @@ class MatchingEngine {
   EventBus&   bus_;
   Cents       fee_;
 
-  // Bids: highest price first (std::greater). Asks: lowest price first.
+  // Bids: highest price first (std::greater) so begin() is the best bid;
+  // asks: lowest first so begin() is the best ask. Top of book is O(1);
+  // level insert/find is O(log L), L = distinct price levels.
   std::map<Cents, std::deque<Rest>, std::greater<Cents>> bids_;
   std::map<Cents, std::deque<Rest>> asks_;
   std::map<OrderId, Order> orders_;
