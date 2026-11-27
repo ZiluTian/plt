@@ -75,7 +75,8 @@ simpler structure wins, and the cost is *documented*, not hidden.
 
 **Q: What does the event bus cost? How would you make it faster?**
 The bus type-erases handlers into `std::function`s held by
-`shared_ptr`: one heap allocation per subscription (once, at wiring —
+`shared_ptr` (the `Fn&&`/`std::forward` mechanics: ch. 03's knowledge
+box): one heap allocation per subscription (once, at wiring —
 the hot path pays dispatch, not allocation), a virtual-like dispatch
 per event, and no inlining across the handler boundary. The contract
 (registration order, synchronous, to-completion) is the load-bearing
@@ -149,7 +150,8 @@ it generalizes to any API with synchronous side effects. (Ch. 05, 08)
 **Q: Where does this codebase use move semantics — and where does it
 deliberately refuse?**
 Moves at wiring boundaries: the bus `std::forward`s the handler into
-its `shared_ptr` holder; the OMS moves the symbol into the `Order`.
+its `shared_ptr` holder (the forwarding-reference mechanics: ch. 03's
+knowledge box); the OMS moves the symbol into the `Order`.
 Refusals at ownership boundaries: `orders_[o.id] = o` copies the order
 into the engine's table, and `table_[id] = o` copies it into the client
 table — *both* tables must own their copy because they are the two

@@ -19,6 +19,39 @@ class EventBus {
 };
 ```
 
+### Knowledge box: `Fn&&` in the signature is not a reference-to-reference
+
+C++ has no reference-to-reference types — and the `&&` in `subscribe` is
+not one. Because `Fn` is *deduced* from the argument, `Fn&&` is a
+**forwarding reference**: it binds to lvalues *and* rvalues, and what it
+collapses to depends on which one was passed:
+
+| argument passed | `Fn` deduced as | parameter collapses to |
+|---|---|---|
+| named object (lvalue) | `T&` | `T& &` → `T&` |
+| temporary (rvalue) | `T` | `T &&` |
+
+The reference-collapsing rules behind the table: `T& &` and `T& &&` both
+→ `T&`; `T&& &` → `T&`; only `T&& &&` stays `T&&`. An lvalue-reference
+component anywhere in the chain wins — "a reference to a reference"
+simply never exists.
+
+The consequence inside `subscribe`: a *named* lambda (lvalue) is deduced
+as `T&`, so `std::forward<Fn>(fn)` yields an lvalue and `make_shared`
+**copies** it (the caller still owns it — it cannot be moved out from
+under them); a *temporary* lambda is deduced as `T`, forwarded as an
+rvalue, and **moved** into the heap allocation. Every call site in this
+codebase passes a temporary, so the live path is always the move branch;
+the lvalue branch is what keeps the signature general.
+
+The rule that makes people misread this line: if the type on the left of
+`&&` were *concrete* rather than deduced, `Fn&&` would be an ordinary
+rvalue reference — temporaries only, no collapsing. The
+forwarding-reference behavior exists only when the left side is a
+template parameter (or `auto`). (Classic interview question; the
+one-sentence answer: "it is a forwarding reference — deduction picks the
+value category, and `std::forward` propagates it to the callee.")
+
 The payload vocabulary (all of it):
 
 | Event | Who publishes | Who cares |

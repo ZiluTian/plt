@@ -332,3 +332,17 @@ to this platform, the platform meaning comes first.
 - **Bar (candle)** — one fixed-interval summary of the market
   (open/high/low/close); the data unit of bar-based strategies.
   (Ch. 13)
+
+## C++ terms
+
+- **Forwarding reference** — `Fn&&` where `Fn` is *deduced* (a template
+  parameter or `auto`): binds to lvalues and rvalues alike; it collapses
+  to `T&` when an lvalue is passed and to `T&&` when a temporary is
+  (the collapsing rules: an lvalue-reference component anywhere in the
+  chain wins — there is no reference-to-reference type).
+  `std::forward<Fn>(x)` then propagates the value category to the
+  callee, which can therefore *move* rvalues and *copy* lvalues — the
+  mechanism by which `EventBus::subscribe` stores call-site lambdas
+  without an avoidable copy. If the left side of `&&` is a concrete
+  (non-deduced) type, it is just an ordinary rvalue reference.
+  Full version with the deduction table: ch. 03's knowledge box.
