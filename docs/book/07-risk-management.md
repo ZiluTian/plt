@@ -34,6 +34,7 @@ bool check(const Order& o, std::string& reason) const {
   const Shares next = (o.side == BUY) ? cur + o.qty : cur - o.qty;
   if (|next| > maxPositionPerSymbol)  -> "position limit would be breached"
   if (notional(order) > maxOrderNotional) -> "order notional exceeds limit"
+  // notional = qty × price: the order's dollar size
   // market orders are sized at the last traded price (best available)
 }
 ```
@@ -47,7 +48,7 @@ Every serious desk runs a matrix of limits, each with an *action*
 |---|---|---|---|
 | **Order** | max size, max notional, price collar (e.g. within ±2% of last) | reject order | ✓ (notional; size via position) |
 | **Position** | max per symbol, per sector, net vs. gross | reject order | ✓ |
-| **Portfolio** | max gross exposure, max gross delta (for derivatives desks) | reject / flatten | partially (gross = position here) |
+| **Portfolio** | max gross exposure, max gross delta (for derivatives desks; *delta*: a derivative's value sensitivity per $1 move in the underlying) | reject / flatten | partially (gross = position here) |
 | **Daily P&L** | max loss since day open (on *mark-to-market* equity, incl. unrealized) | halt new orders, flatten | ✓ |
 | **Firm** | VaR budget, stress-test loss, counterparty credit line | escalate to humans | ✗ (design note, ch. 11) |
 
@@ -102,10 +103,12 @@ a manual "flatten all" button in the OMS; chapter 11.)
   the **last traded price** (the best available without peeking at the
   book); limit orders at their limit.
 - `daily_loss_halt_and_next_day_resume`: equity falling $100.01 past a
-  $100 limit halts (exactly $100.00 does **not** — the limit is a bound,
-  not a target); after the halt, new orders are rejected *by the gate,
-  not the strategy*; the next session resets day-start equity and lifts
-  the halt, emitting exactly one `TradingResumed`.
+  $100 limit halts — and a drop of *exactly* $100.00 halts too, because
+  the check is `equity <= dayStart − limit`: the boundary belongs to the
+  risk side, so a loss of *exactly* the limit is already a breach. After
+  the halt, new orders are rejected *by the gate, not the strategy*; the
+  next session resets day-start equity and lifts the halt, emitting
+  exactly one `TradingResumed`.
 
 ## The trap we hit (stage 5)
 

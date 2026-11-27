@@ -57,14 +57,13 @@ But the reason to ban doubles is auditability, not cycles.
   "dynamic tick" on indices (CME SP). Storing prices in cents makes the
   tick size *data*, not arithmetic.
 - **Lot size** is the smallest tradeable quantity: 100 shares in US
-  equities (board lots; fractional shares exist but are a clearing-level
+  equities (a *board lot*; fractional shares exist but are a clearing-house
   fiction most venues reject). Risk checks and order validation use it;
   this platform keeps it in the `Instrument` for that future.
 
 ## What a market quote actually is
 
-The feed's payload (chapter 02 of the *code*, `events.hpp`) is a **Level 1
-snapshot**:
+The feed's payload (defined in `events.hpp`) is a **Level 1 snapshot**:
 
 ```cpp
 struct MarketSnapshot {
@@ -86,10 +85,13 @@ struct MarketSnapshot {
 - **Ask** (offer) = the lowest price a *seller* is asking. If you buy
   from it, you are taking liquidity.
 - **Spread** = ask − bid. It is the cost of immediacy: the minimum you
-  pay (or the minimum a market maker earns) to trade now. Our synthetic
-  feed uses a 1–3 cent *half*-spread on a ~$100 instrument — that is
-  1–3 bps per side, in the right order of magnitude for a large liquid
-  equity.
+  pay (or the minimum a market maker earns) to trade now.
+- **Half-spread** ≈ spread/2: crossing from the mid to one side costs
+  about half the spread, so that is the per-side cost a taker pays (plus
+  fees). Our synthetic feed uses a 1–3 cent half-spread on a ~$100
+  instrument — that is 1–3 bps per side (a *basis point* is 0.01% of
+  price; 2 bps on $100 is 2 cents), in the right order of magnitude for
+  a large liquid equity.
 - **Mid** = (bid+ask)/2. A fair-value *proxy*, not a price you can trade
   at (except in tiny size). Indicators often use mid or last; execution
   pays bid/ask. *That gap between "the indicator's price" and "the price
@@ -120,8 +122,9 @@ implements with `std::map<price, std::deque<order>>`.
 
 Real venues add layers on top: self-trade prevention (you cannot match
 against your own order — here we allow it and note it), randomization,
-display rules, and partial-fill order retention. The prototype keeps
-price-time and states the rest as known simplifications.
+display rules (how much of an order is visible at a price), and
+partial-fill order retention. The prototype keeps price-time and states
+the rest as known simplifications.
 
 ## The trap we hit (stage 1)
 

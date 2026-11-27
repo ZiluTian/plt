@@ -15,8 +15,8 @@ trading firm:
 |---|---|---|---|---|---|
 | **CPU** | general-purpose cores | µs (software) | infinite | scheduler-nondeterministic, but *our* single-threaded loop is deterministic given input order | off-the-shelf |
 | **GPU** | thousands of small cores | ms granularity (not for the hot path) | high (kernel-level) | per-kernel, not per-schedule | off-the-shelf, cheap |
-| **FPGA** | reconfigurable logic; you *build* the circuit | ns–µs (cycle-accurate) | medium (re-spinnable) | **cycle-accurate: same input bits, same output bits, every time** | design cost (NRE), cheap to run |
-| **ASIC** | fixed silicon fabricated for one function | ns–µs | none (mask-set) | cycle-accurate | very high NRE, lowest per-unit cost |
+| **FPGA** | reconfigurable logic; you *build* the circuit | ns–µs (cycle-accurate) | medium (re-spinnable: the design can be re-compiled and re-loaded) | **cycle-accurate: same input bits, same output bits, every time** | design cost (NRE), cheap to run |
+| **ASIC** | fixed silicon fabricated for one function | ns–µs | none (the design is *mask-set*: etched into silicon, unchangeable) | cycle-accurate | very high NRE, lowest per-unit cost |
 
 The two jobs: **(a)** shave the decision loop from milliseconds to
 microseconds or less — that is the **FPGA** job (ASIC when the design is
@@ -29,7 +29,8 @@ cheaper with either.
 ## Rule zero: the strategy's horizon sets the latency budget
 
 Before any silicon, answer: *how much is a microsecond worth to this
-strategy?* The answer is set by the alpha's half-life, not by the
+strategy?* The answer is set by the alpha's *half-life* (the time over
+which the edge decays to half), not by the
 hardware's datasheet:
 
 | Strategy | Decision horizon | Usable latency budget | What hardware buys |
@@ -91,7 +92,7 @@ order encode (protocol)    →  FPGA: wire format, id, idempotency         ~0.1�
 NIC TX, kernel bypass      →  FPGA-attached NIC                         ~0.5–1 µs
 network to venue           →  the light-speed floor, 1–10 µs by distance
 ──────────────────────────────────────────────────────────────────
-software-only equivalent   →  10–100 µs (kernel sockets) to 1–5 µs (DPDK)
+software-only equivalent   →  10–100 µs (kernel sockets) to 1–5 µs (DPDK — a user-space networking stack)
 ```
 
 The architecture that results is a **CPU/FPGA partition**, and the
@@ -185,13 +186,13 @@ every tick, on many symbols, forever. Then:
   always-on duty. If the model's edge lives at the ms scale, the GPU's
   granularity and the data-center's bill both hurt.
 - **Why not FPGA?** An FPGA *can* host the inference — and for the
-  smaller models (the ones that fit in LUTs), it does, with
+  smaller models (the ones that fit in LUTs — the FPGA's basic logic cells), it does, with
   cycle-accurate determinism as a bonus. The FPGA is the
   reconfigurable middle ground: when the model changes quarterly,
   re-spin.
 - **Why ASIC?** When the model is *frozen* (validated, versioned, the
   firm's core alpha), the volume is high (every symbol, every tick,
-  every day, for years), and the NRE (mask, verification, tooling —
+  every day, for years), and the NRE (the *mask* — the silicon master the chip is fabricated from — plus verification and tooling;
   nine figures in the extreme, but the relevant comparison is
   "5-year GPU/FPGA opex vs one mask") flips. The ASIC is the
   *final-form* inference engine: cheapest per inference, most
@@ -214,10 +215,10 @@ needs:
 
 1. **Integer-cents money (chapter 02).** An FPGA has no floating-point
    unit by default; fixed-point *is* the native arithmetic. `int64`
-   prices and cash map to hardware adders, shifters, and DSP slices
+   prices and cash map to hardware adders, shifters, and DSP slices (built-in multiplier blocks)
    with **zero conversion, zero rounding policy, and bit-exact
    results on silicon and in C++** — the same fill, computed in
-   Verilog and in g++, is identical. A `double`-based codebase would
+   Verilog (the hardware description language of FPGAs) and in g++, is identical. A `double`-based codebase would
    have to *choose* a fixed-point format for the FPGA and then prove
    the two agree — the conversion layer where bugs live. The book's
    "no floats touch money" rule was an auditability decision; it is
@@ -259,7 +260,8 @@ Chapter 11's gap list survives silicon intact — and some gaps get
   "today" is or approve a limit change.
 - **Ops surface grows, not shrinks.** An FPGA card is a new failure
   domain (a dead card takes the whole decision loop down), a new power
-  line item, a new JTAG/debug toolchain, and a new "the silicon and the
+  line item, a new debug toolchain (JTAG — the standard port for probing
+  circuit hardware), and a new "the silicon and the
   spec disagree" incident class. The determinism dividend (every
   incident is reproducible — a *feature* for debugging, chapter 09's
   discipline made literal) is real, but it is a dividend on a larger

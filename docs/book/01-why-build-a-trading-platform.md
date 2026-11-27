@@ -12,16 +12,19 @@ decision in this book can be traced to one of them:
    statistical edge. The strategy component exists to capture this.
 2. **Liquidity provision / market making** — earning the bid-ask spread by
    standing ready to buy from and sell to other participants. This platform
-   does not do this (it is a *taker*), but the matching engine models the
-   world a market maker lives in, and the cost model (half-spread + fee)
-   is exactly the cost a taker pays to a market maker.
+   does not do this (it is a *taker* — the side that takes liquidity from
+   the book rather than offering it; defined in chapter 04), but the matching
+   engine models the world a market maker lives in, and the cost model
+   (half-spread + fee) is exactly the cost a taker pays to a market maker.
 3. **Risk transfer and intermediation** — in a broader firm, converting
    client risk into house risk, or vice versa. Out of scope here.
 
 The uncomfortable fact for newcomers: for most retail-style strategies,
 **costs (source 2, paid) eat source 1**. The spread, the fee, and market
-impact are a *tax on turnover*. A strategy that trades 4–5 times a day and
-earns 0.1% per winning round trip is fighting a 0.05–0.1% per-side tax.
+impact are a *tax on turnover* (how fast a strategy trades in and out of
+positions). A strategy that trades 4–5 times a day and earns 0.1% per
+winning *round trip* (open a position, then close it) is fighting a
+0.05–0.1% per-side tax.
 This platform models that tax explicitly (1 cent/share fee + 1–3 cent
 half-spread) precisely so you can see strategies die from it in the
 backtest rather than live.

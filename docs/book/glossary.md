@@ -44,6 +44,11 @@ to this platform, the platform meaning comes first.
 - **Self-trade** — one of your orders matching against another of
   yours; prohibited by real venues (STP), allowed in this prototype
   (ch. 04, 11).
+- **Print** — an executed trade. A price "prints at 100.10" when a
+  trade executes there; "the book printed against your level" means a
+  trade filled at that level. (Ch. 04)
+- **The touch** — the best bid and best ask collectively; "quoting at
+  the touch" means resting orders at the top of book. (Ch. 11.4)
 
 ## Orders
 
@@ -63,6 +68,11 @@ to this platform, the platform meaning comes first.
   production by price collars and size limits. (Ch. 07, 11.8)
 - **Collar (price band)** — a pre-trade check that the order price is
   within N% of the current mid.
+- **Notional** — an order's or position's dollar size, `qty × price`;
+  the quantity a notional limit bounds. (Ch. 07)
+- **GTD / ATO / ATC / OCO** — further time-in-force and contingency
+  types: good-'til-date; marketable at the open / at the close; a pair
+  of orders where filling one cancels the other. (Ch. 13)
 
 ## The platform
 
@@ -92,6 +102,9 @@ to this platform, the platform meaning comes first.
 - **Paper trading** — the full platform running on live-shaped data
   with no real money; the integration test of the whole pipeline.
   (Ch. 09)
+- **SPSC ring** — a single-producer/single-consumer lock-free queue:
+  one thread writes, one reads; no locks, sequence numbers on every
+  message. The transport of the ch. 11.3 concurrency upgrade.
 
 ## Accounting
 
@@ -114,6 +127,8 @@ to this platform, the platform meaning comes first.
   long) positions; deliberately unmodeled here.
 - **Borrow rate** — the fee for borrowing shares to short; a live
   market in real systems.
+- **Equity** — the account's current total value: cash plus positions
+  marked at their latest prices. (Ch. 00, 06)
 
 ## Risk
 
@@ -164,6 +179,15 @@ to this platform, the platform meaning comes first.
   fill. (Ch. 11.4)
 - **VWAP** — volume-weighted average price; the standard benchmark for
   scheduled (passive) execution.
+- **Arrival price** — the price at the moment the decision to trade
+  was made; the natural "what it should have cost" benchmark.
+  (Ch. 11.4)
+- **Chop / whipsaw** — chop: a range-bound, trendless market;
+  whipsaw: a signal that flips back and forth inside the chop, losing
+  spread + fees on every flip. The trend strategy's home-turf
+  enemy. (Ch. 08)
+- **Pyramiding** — adding to a position that is already open; this
+  strategy forbids it while an order is outstanding. (Ch. 08)
 
 ## Statistics
 
@@ -184,6 +208,9 @@ to this platform, the platform meaning comes first.
 - **Win rate / payoff ratio** — the two axes of a strategy's trade
   distribution; a trend strategy's honest profile is low win rate,
   high payoff ratio. (Ch. 08)
+- **Beta** — a position's sensitivity to the overall market (1.0 =
+  moves in lockstep); a Sharpe quoted on the raw curve includes the
+  market's own risk. (Ch. 10)
 
 ## Hardware and acceleration
 
@@ -215,6 +242,20 @@ to this platform, the platform meaning comes first.
 - **NRE** — non-recurring engineering cost: the one-time design +
   verification price of custom hardware, against which every
   latency/throughput purchase must break even. (Ch. 12.6)
+- **LUT** — look-up table: the FPGA's basic logic cell (a few-
+  input truth table); "the model fits in LUTs" = it fits in the
+  fabric. (Ch. 12.3)
+- **Mask** — the silicon master a chip is fabricated from; a new mask
+  is months of fab work, which is why ASICs are the frozen end-state.
+  (Ch. 12.3)
+- **Re-spin** — re-compiling and re-loading an FPGA design; weeks–
+  months, the FPGA's flexibility expressed in calendar time.
+  (Ch. 12.6)
+- **JTAG** — the standard hardware debug port; the toolchain around it
+  is part of an FPGA card's ops surface. (Ch. 12.5)
+- **DPDK** — a user-space networking stack (kernel bypass in
+  software); the ~µs software answer to the FPGA's kernel-bypass NIC.
+  (Ch. 12.1)
 
 ## Platforms and ecosystems
 
@@ -269,3 +310,25 @@ to this platform, the platform meaning comes first.
 - **Drain** — the deploy procedure: halt new orders, finish or cancel
   resting ones, swap, resume; uses the kill switch as the drain
   primitive. (Ch. 11.9)
+- **T+N settlement** — the trade date is T; the actual transfer of
+  cash and shares settles N business days later (US equities: T+3 →
+  T+2 in 2017 → T+1 in 2024). (Ch. 13)
+- **CEX / DEX** — centralized exchange (an operator matches orders;
+  the classic exchange model) vs. decentralized exchange (orders match
+  on-chain). (Ch. 13)
+- **CFD** — contract for difference: a contract that pays the price
+  change without owning the underlying. (Ch. 13)
+- **Repo (repurchase agreement)** — a short-term, collateralized loan;
+  "repo/rates" = the fixed-income world. (Ch. 13)
+- **Colocation** — housing your machines in the exchange's data
+  center; the physical half of a latency budget. (Ch. 13)
+- **LULD** — limit-up/limit-down: the exchange's circuit-breaker
+  price bands that halt trading in one instrument. (Ch. 13)
+- **SLO (service-level objective)** — a measurable target, e.g.
+  "p99.9 feed-to-order < 50 µs"; latency budgets made checkable.
+  (Ch. 11.9)
+- **Counterparty** — the other side of a trade; "counterparty risk" is
+  the risk it fails to perform. (Ch. 07)
+- **Bar (candle)** — one fixed-interval summary of the market
+  (open/high/low/close); the data unit of bar-based strategies.
+  (Ch. 13)

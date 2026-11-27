@@ -17,6 +17,7 @@ stage order; every chapter says exactly what it added.
 | — | [11](11-from-prototype-to-production.md) | (design notes) | — | What a real trading system adds |
 | — | [12](12-silicon-gpu-fpga-asic.md) | (design notes) | — | Where GPUs, FPGAs, and ASICs fit (and don't) |
 | — | [13](13-placing-the-prototype.md) | (design notes) | — | How this compares to Nautilus/LEAN/others; every simplification; the improvement roadmap |
+| — | [14](14-interview-readiness.md) | (design notes) | — | The payoff: how this book answers a trading-firm C++ interview — the "why" questions, whiteboard skeletons, and the numbers to quote |
 
 ## What "a trading platform" even means
 
@@ -31,11 +32,19 @@ sentence contains every component of this platform:
 - *P&L* → accounting (stage 4) + analytics (stage 8)
 - *can still meet its obligations* → risk (stage 5)
 
+Two words the platform will keep using, defined once here: **equity** —
+the account's current total value (cash plus positions valued at their
+latest prices) — and **mark**: to value a position at its latest price.
+**P&L** is profit and loss.
+
 ## Skills you are expected to have
 
 - C++11-level C++ (pointers, references, `std::map`/`std::deque`,
-  lambdas, templates used lightly). No frameworks; the only external
-  dependency in the whole project is the C++ standard library.
+  lambdas, templates used lightly) is enough to follow the book; the
+  code itself is C++17 — the only feature beyond C++11 is structured
+  bindings (`for (auto& [k, v] : m)`), which is flagged where it appears.
+  No frameworks; the only external dependency in the whole project is
+  the C++ standard library.
 - High-school probability is enough for the statistics chapters; the
   formulas are given as code first, prose second.
 - You do **not** need to know how exchanges work — that is exactly what

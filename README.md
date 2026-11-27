@@ -98,7 +98,11 @@ doesn't pay for it); and how this prototype compares to existing
 platforms (Nautilus Trader, QuantConnect LEAN, Freqtrade, Hummingbot,
 QuickFIX, the vectorized research engines) — including a complete
 registry of every simplification made and a phased, test-accepting
-improvement roadmap.
+improvement roadmap. [Chapter 14](docs/book/14-interview-readiness.md)
+is the payoff chapter: how the codebase translates into a trading-firm
+C++ interview — the "why" questions it answers, whiteboard problems it
+is a reference solution for, and the numbers to be able to quote from
+memory.
 
 ## Honest limitations (read before quoting any number)
 

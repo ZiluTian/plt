@@ -32,7 +32,7 @@ justifies a simplification or lands on the improvement roadmap
 | **Live-first bots** | **Freqtrade** (crypto), **Hummingbot** (market making) | Strategy frameworks around exchange APIs; paper mode as the pre-live gate; execution realism comes from the exchange, not the framework. |
 | **Research / vectorized engines** | **Zipline(-reloaded)**, **vectorbt** | Backtest-only, batch-oriented, fast for screening; no live path by design. |
 | **Venue infrastructure** (not platforms, but what a platform sits on) | **QuickFIX** (FIX engine), **ccxt** (unified exchange-API library), commercial feed handlers (Solaris-class), **Rithmic/CQG** (data + routing) | The wire layer: sessions, resends, gap-fill, protocol decode. Chapter 11.5's "what a real OMS talks to." |
-| **Commercial suites** | Murex (repo/rates), Charles River (perpetual P&L), Refinitive/Bloomberg (data + EMS) | Multi-year, multi-entity, compliance-shaped; the "enterprise" end of the coverage axis. Named for completeness; not a building block. |
+| **Commercial suites** | Murex (repo/rates; *repo* = a short-term, collateralized loan), Charles River (perpetual P&L), Refinitive/Bloomberg (data + EMS) | Multi-year, multi-entity, compliance-shaped; the "enterprise" end of the coverage axis. Named for completeness; not a building block. |
 
 Two more shapes, one sentence each: **OpenBB** is a research/data
 aggregator (no execution); **vn.py (VeighNa)** is a Python
@@ -46,19 +46,26 @@ most like this book's component split, and is worth reading as a
 |---|---|---|---|---|---|---|
 | Role | learning artifact | production engine | production engine | crypto bot | market-maker bot | research engine |
 | Core language | C++17 | Rust (+ Python) | C#/.NET (+ Python) | Python | Python | Cython/NumPy |
-| Exec model | event-driven, streaming | event-driven, streaming (ns clock) | event-driven, streaming ("Time Frontier") | bar-based (candles) | event-driven, live-first | vectorized (batch) |
+| Exec model | event-driven, streaming | event-driven, streaming (nanosecond-resolution clock) | event-driven, streaming ("Time Frontier") | bar-based (candles) | event-driven, live-first | vectorized (batch) |
 | Backtest↔live sharing | one driver, two tick sources | **one kernel**, swapped data/exec clients; + *sandbox* (live data, sim execution) | same algorithm, streaming in both | backtest + dry-run + live | live + paper | backtest only |
 | Concurrency | single-threaded, synchronous (determinism) | single-threaded event loop (by design) + async I/O off-thread | **multi-threaded**; fills arrive from the brokerage thread | single process | single process | NumPy-parallel |
-| Venues | 0 (simulated in-process) | ~15 adapters (crypto CEX/DEX, IB, FX, futures, options) | many brokerages | via ccxt (many CEX/DEX) | many CEX/DEX | 0 |
+| Venues | 0 (simulated in-process) | ~15 adapters (crypto CEX/DEX, IB (Interactive Brokers), FX, futures, options; CEX = centralized, DEX = decentralized exchange) | many brokerages | via ccxt (many CEX/DEX) | many CEX/DEX | 0 |
 | Assets | 1 synthetic equity | multi-asset (incl. options, futures) | equities, options, futures, FX, crypto, CFD | crypto | crypto | mostly equities |
-| Order types | LIMIT/MARKET, GTC/IOC | full set: IOC/FOK/GTC/GTD/DAY/ATO/ATC, post-only, reduce-only, iceberg, OCO/OUO/OTO | full set | market/limit/stop/trailing | MM-native quoting | simulated |
+| Order types | LIMIT/MARKET, GTC/IOC | full set: IOC/FOK/GTC/GTD/DAY/ATO/ATC, post-only, reduce-only, iceberg, OCO/OUO/OTO | full set | market/limit/stop/trailing | market-making quoting (quotes both sides) | simulated |
 | Risk | 3 limits + kill switch | RiskEngine pre-trade checks | brokerage models + margin models | drawdown/stop controls | inventory limits | none |
 | OMS | client table, 1 venue, no persistence | full order state machine + reconciliation | full + reconciliation | order tracking | order tracking | none |
-| Accounting | avg-cost, 1 currency, no margin | full multi-venue portfolio | full: corporate actions, margin, T+3, settlements | P&L tracking | wallet-aware (hot/cold) | returns only |
+| Accounting | avg-cost, 1 currency, no margin | full multi-venue portfolio | full: corporate actions, margin, settlement timing (T+N), option assignment | P&L tracking | wallet-aware (hot/cold) | returns only |
 | Data | synthetic (seeded) | Parquet/Arrow catalog + adapters | curated datasets + custom feeds | exchange history via ccxt | live exchanges | historical files |
 | Cost model | flat fee + random spread | configurable **fill / fee / latency / order-book models** | slippage + impact + fee models, per brokerage | exchange fee schedule | spread capture (maker) | none/param |
 | Durability | none | persistent (Parquet, optional Redis) | persistent | sqlite | persistent | none |
-| Maker support | engine supports rests; platform never uses them | yes (MM strategies) | yes | limited | **the primary use case** | no |
+| Maker support | engine supports rests; platform never uses them | yes (market-making strategies) | yes | limited | **the primary use case** | no |
+
+Abbreviations not defined earlier: *GTD* (good-'til-date), *ATO/ATC*
+(marketable at the open/close), *OCO* (a pair of orders where filling one
+cancels the other), *MM* (market making), and *T+N settlement*: the trade
+date is T; the actual transfer of cash and shares settles N business days
+later — US equities moved T+3 → T+2 (2017) → T+1 (2024), so any doc that
+says "T+3" is describing the past.
 
 Read down the PLT column and the pattern is exactly the book's thesis:
 *every cell is "minimum viable," and each minimum is a chapter.*
@@ -119,9 +126,11 @@ mirror:
   options, futures, FX, crypto, CFDs at tick→daily resolutions;
   survivorship-bias-free curated datasets; 200+ indicators; universe
   selection (to avoid selection bias); portfolio-construction models
-  (equal weight, mean-variance, Black-Litterman); margin models, T+3
-  settlement, option assignment; **corporate actions (splits,
-  dividends, delistings) processed inside the event loop**;
+  (equal weight, mean-variance, Black-Litterman); margin models,
+  settlement timing (T+N business days after the trade), option
+  assignment (when a sold option is exercised against you);
+  **corporate actions (splits, dividends, delistings) processed inside
+  the event loop**;
   pluggable brokerage *models* that simulate fees, order support, and
   even API-behavior quirks.
 - **The determinism tradeoff, stated openly.** LEAN is
@@ -151,14 +160,16 @@ mirror:
   a production system gives it.
 - **Language.** C#/.NET core with Python algorithms via Python.NET;
   Apache 2.0; runs on-prem or on QuantConnect's cloud (co-located
-  servers, dataset market). The cloud offering is a *distribution*
+  servers — physically in the exchange's data center — and a dataset
+  market). The cloud offering is a *distribution*
   model, not an architecture one — worth remembering when a comparison
   table starts to look like a product review.
 
 ### PLT vs. Freqtrade / Hummingbot — live-first, different abstractions
 
-- **Freqtrade** (crypto): a strategy is a Python class over *bars*
-  (`populate_indicators` / entry-exit trend), backtest + **dry-run** +
+- **Freqtrade** (crypto): a strategy is a Python class over *bars* (a
+  *bar*/candle: one fixed-interval summary of the market, e.g. each
+  1-hour open/high/low/close); `populate_indicators` / entry-exit trend, backtest + **dry-run** +
   live, `ccxt` for exchange connectivity, hyperopt for parameter
   search, FreqAI for ML strategies, Telegram/webhooks for control.
   Two lessons: (a) **the bar-based strategy API is a deliberate
@@ -248,7 +259,7 @@ the receipts.
 | M3 | L1, one pseudo-depth level | top-of-book with random depth | full L2 book that reorders while you wait | 02, 09 |
 | M4 | No market impact | flat fee + 1–3c half-spread | cost ≈ `k·σ·√(Q/V)`, grows with size | 09, 11.4 |
 | M5 | One venue | one in-process "exchange" | multi-venue, cross-venue flows | 11 |
-| M6 | Feed never misbehaves | no gaps, halts, LULD, drops | feed outages and stale prints are *daily* | 03, 09 |
+| M6 | Feed never misbehaves | no gaps, halts, LULD (the exchange's limit-up/limit-down circuit-breaker band), drops | feed outages and stale prints are *daily* | 03, 09 |
 | M7 | Static spread | random constant | widens in fast markets, before news | 09 |
 | M8 | Time = tick index, driver-owned sessions | no real clock | venue timestamps, session calendar, early closes | 09, 11.1 |
 | M9 | Mark at `last` | equity inherits ~half-spread wiggles | mark at mid + staleness monitoring | 06, 10 |
@@ -298,7 +309,7 @@ the receipts.
 
 | # | Simplification | Prototype | Reality | Cost documented |
 |---|---|---|---|---|
-| T1 | One baseline strategy | SMA cross, long/flat | strategy zoo + ML signals, feature store, model versioning | 08, 12.3 |
+| T1 | One baseline strategy | SMA cross, long/flat | strategy zoo + ML signals, feature store (a versioned store of pre-computed model inputs), model versioning | 08, 12.3 |
 | T2 | No benchmark | Sharpe is total, not excess | benchmark-relative (alpha) statistics | 10 |
 | T3 | No walk-forward automation | discipline: "run more seeds" | train/test split enforced by the harness | 09 |
 | T4 | Per-tick stats | autocorrelated ticks | daily/trade-level as the primary horizon | 10 |
@@ -360,7 +371,7 @@ architecture; Phases 1–3 follow chapters 11–12.
 | Item | Change | Acceptance test |
 |---|---|---|
 | **P3.1 Maker support** (ch. 04, 11.4) | passive execution, inventory risk, adverse-selection-aware quoting | a quoting strategy *earns* the spread in backtest net of being picked off; inventory stays bounded |
-| **P3.2 ML strategy support** (ch. 12.3) | feature store, model versioning, inference path (GPU → FPGA → ASIC as stability grows) | a model swap is a config change with a shadow-run comparison, not a redeploy |
+| **P3.2 ML strategy support** (ch. 12.3) | feature store, model versioning, inference path (GPU → FPGA → ASIC as stability grows) | a model swap is a config change with a *shadow run* (the new model runs in parallel, its outputs compared, without trading), not a redeploy |
 | **P3.3 FPGA offload + co-simulation** (ch. 12.1, 12.4) | feed decode, risk gate, order encode on silicon; synthetic feed as the test-vector generator | C++ and FPGA produce bit-identical fills on the same vector set; a deliberately flipped bit in the fee path fails CI |
 | **P3.4 Key/credential architecture** (ch. 13, Hummingbot) | hot/cold separation: execution keys cannot move principal | a compromised execution path can trade, and cannot withdraw |
 
@@ -387,3 +398,8 @@ action, OOS reconciliation, data catalog. Chapters 11 and 12 remain
 the production and silicon references; this chapter is the map from
 *this* platform to the rest of the industry, with the simplification
 registry as its index and the roadmap as its exit.
+
+And [chapter 14](14-interview-readiness.md) is the payoff: how this
+book translates into a trading-firm C++ interview — the questions the
+codebase answers, the whiteboard problems it is a reference solution
+for, and the numbers you should be able to quote from memory.

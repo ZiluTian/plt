@@ -43,8 +43,9 @@ The design has two properties that do most of the work:
    what makes the unit tests possible at all.
 
 The price of this choice: it does not scale to many symbols/venues.
-Chapter 11 shows the upgrade path (one SPSC ring buffer per event type,
-producer thread per feed, handler threads per consumer). The *contract*
+Chapter 11 shows the upgrade path (one SPSC — single-producer/
+single-consumer — ring buffer per event type, producer thread per feed,
+handler threads per consumer). The *contract*
 between components (the event vocabulary) does not change — only the
 transport.
 

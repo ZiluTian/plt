@@ -16,8 +16,8 @@ deques and adds/subtracts the entering/leaving price — no re-summing).
 Execution: **target-position, one order at a time**. On a signal the
 strategy computes `delta = target − current_position` and sends a single
 market order for |delta|; while any of its orders are open, it sends
-nothing (no pyramiding on a stale signal). On `TradingHalted` it cancels
-everything and flattens.
+nothing (no *pyramiding* — adding to a position — on a stale signal). On
+`TradingHalted` it cancels everything and flattens.
 
 ```cpp
 if (histSlow_.size() < slow_) return;          // warm-up: no signal
@@ -43,12 +43,15 @@ if (longNow != wasLong_) {                     // cross event, not state
   shorting. Symmetric risk, but it requires the margin machinery of
   chapter 06 that this platform does not model.
 - The profile of a long/flat trend strategy is **low win rate, high
-  payoff ratio**: it whipsaws in chop (many small losses) and rides
-  trends (few large wins). The default backtest prints exactly that —
-  ~20% win rate, profit factor ~3 — and that shape, not the level, is
-  what you should sanity-check when you see a trend strategy's results.
-  A "trend strategy" with a 60% win rate is usually a mean-reversion
-  strategy with a name change.
+  payoff ratio**: it *whipsaws* in *chop* (a range-bound, trendless
+  market: the signal flips back and forth, and every flip pays spread +
+  fees) and rides trends (few large wins). The default backtest prints
+  exactly that — ~20% win rate, profit factor ~3 — and that shape, not
+  the level, is what you should sanity-check when you see a trend
+  strategy's results. A "trend strategy" with a 60% win rate is usually
+  a mean-reversion strategy with a name change (mean reversion: betting
+  that a price which moved away from its recent average will move back
+  toward it — the opposite bet of a trend strategy).
 
 ### Knowledge box: why a moving-average cross, of all things
 

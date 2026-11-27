@@ -26,15 +26,15 @@ ch. 09.)
 ## The definitions (code first, prose second)
 
 Given per-tick returns `r_t = E_t/E_{t−1} − 1` and `T = ticksPerDay·252`
-annualization:
+annualization (252 ≈ the trading days in a year):
 
 ```
 totalReturn  = E_end/E_start − 1
-CAGR         = (E_end/E_start)^(252/days) − 1
+CAGR (compound annual growth rate) = (E_end/E_start)^(252/days) − 1
 annVol       = stdev(r) · √T                      (sample stdev, n−1)
 Sharpe       = mean(r)/stdev(r) · √T              (risk-free rate = 0)
 Sortino      = mean(r)/stdev(negative r only) · √T
-maxDrawdown  = max_t (peak_{≤t} − E_t)/peak_{<t}
+maxDrawdown  = max_t (peak_{≤t} − E_t)/peak_{≤t}
 VaR95 (tick) = −(5th percentile of r)             (positive = loss)
 CVaR95       = mean loss conditional on r in the worst 5%
 profitFactor = Σ positive trade P&L / |Σ negative trade P&L|
@@ -47,11 +47,13 @@ The Sharpe ratio is **risk-adjusted return**: return per unit of
 *total* volatility, annualized. It is the single most quoted number in
 the industry, and the most misused.
 
-- **It is a property of the *returns series*, not the strategy.** Add a
-  market beta and the Sharpe changes; the strategy's "quality" has not.
-  (A real desk de-risks the curve against the benchmark *before* quoting
-  Sharpe — this platform's single synthetic asset has no benchmark, so
-  the reported Sharpe is total, not excess.)
+- **It is a property of the *returns series*, not the strategy.** Add
+  *market beta* (a position's sensitivity to the overall market; 1.0 =
+  moves in lockstep) and the Sharpe changes; the strategy's "quality" has
+  not. (A real desk de-risks the curve against the *benchmark* — the
+  index the strategy is judged against, e.g. the S&P 500 — *before*
+  quoting Sharpe; this platform's single synthetic asset has no
+  benchmark, so the reported Sharpe is total, not excess.)
 - **It is sample-dependent and skewed by outliers.** A single huge
   positive tick inflates it more than many small negative ones deflate it
   (mean is up, stdev is up, but the ratio's sensitivity to the mean is
@@ -121,7 +123,8 @@ facts:
 
 - `stats_on_deterministic_equity_curve`: a hand-computable 2-session curve
   (100 ticks of +0.1%, then 100 ticks of −0.2%) — total return and max
-  drawdown asserted against the closed-form values to 0.01pp; VaR(95)
+  drawdown asserted against the closed-form values to 0.01pp (percentage
+  points); VaR(95)
   asserted to be the day-2 tick's loss. This is the "the formula is
   actually what you think it is" test.
 - `trade_level_stats`: a 4-trade P&L vector (`+100, −50, +200, −100`)

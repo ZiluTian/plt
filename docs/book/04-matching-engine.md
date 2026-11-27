@@ -26,7 +26,9 @@ class MatchingEngine {
   to model "the other side": in a real book *someone* is always resting;
   here that someone is the feed's top-of-book depth.
 - **Fees**: flat `feePerShare` (default 1 cent) charged to the aggressor
-  (the *taker*). Real venues often charge takers and rebate makers; the
+  (the *taker*). Real venues often charge takers and rebate makers — a
+  *rebate* is a small payment to the maker for supplying liquidity,
+  which is how a market maker can profit from a flat market; the
   direction of that flow is part of the cost model of every strategy.
 
 ### Knowledge box: takers and makers
@@ -46,8 +48,10 @@ class MatchingEngine {
 ### Knowledge box: why price-time priority
 
 Given a bid at 99.90 (order A, 10:00:01) and a bid at 99.90 (order B,
-10:00:02), a sell printing against that level must hit A first. Any other
-rule (random, pro-rata, display-based) would let later orders jump the
+10:00:02), a sell *printing* against that level must hit A first. (A
+*print* is an executed trade: a price "prints at 99.90" when a trade
+executes there.) Any other rule (random, pro-rata — fill in proportion
+to size at the level — or display-based) would let later orders jump the
 queue, and rational participants would infer the rule and game it;
 price-time is the unique rule that is *time-stable* (you cannot improve
 your position by resubmitting) and *observable* (you can compute your own

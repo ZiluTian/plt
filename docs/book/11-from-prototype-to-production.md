@@ -109,14 +109,17 @@ Chapter 09's gap list, in implementation order:
   *emerges* from the cost model instead of being a free parameter.
 - **Passive execution.** The matching engine already supports resting
   orders; a production execution layer uses them deliberately —
-  post limit orders near the touch, harvest maker rebates, and cancel
+  post limit orders near *the touch* (the best bid/ask), harvest maker
+  rebates, and cancel
   before the market moves through you (managing the adverse-selection
   tradeoff, chapter 04). The *platform* was designed so this only
   requires a better strategy plus the same engine.
 - **Order-slice and schedule models.** For large size, the cost of
   "send it all now" vs. "slice over 30 minutes" is the whole field of
-  algorithmic execution (arrival price, VWAP, implementation shortfalls
-  as the benchmarks against which algos are judged). Out of scope for
+  algorithmic execution (benchmarks: the *arrival price* — the price at
+  the moment the decision was made; *VWAP* — volume-weighted average
+  price; *implementation shortfall* — decision price minus actual
+  average fill). Out of scope for
   this book; the point is that the platform's OMS is where such an algo
   plugs in — it generates orders, the OMS manages their lifecycle.
 
@@ -250,7 +253,7 @@ Chapter 07's taxonomy, filled in for production:
 | Real accounting | in-memory, one writer | durable logs, snapshots, 3-way reconciliation | 05, 06, 11.6–7 |
 | Real risk | 3 limits + kill switch | limit matrix, stress limits, human escalation | 07, 11.8 |
 | Real time | integer ticks, driver-owned sessions | venue timestamps, session calendar, early closes | 11.1 |
-| Real operations | `printf` | persistent blotter, latency SLOs, config store, drills | 11.9 |
+| Real operations | `printf` | persistent blotter, latency SLOs (service-level objectives), config store, drills | 11.9 |
 
 ## The one-line version
 

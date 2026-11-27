@@ -40,8 +40,8 @@ logS_{t+1} = logS_t + drift_regime + phi*(logS_t - logS_{t-1}) + vol_t * z_t
 |---|---|---|
 | GBM (log-normal increments) | prices stay positive; vol is scale-free | the standard first-order price process |
 | `vol_t = dailyVol/√ticksPerDay` | daily vol is the natural unit (0.8%/day ≈ a liquid index) | correct per-tick scaling: √t diffusion |
-| AR(1) term, `phi=0.35` on the *return* | short-horizon persistence | the intraday momentum a short-window trend strategy must detect |
-| drift regimes (±1.5–3%/day, 10–25 sessions) | multi-day trends | the "regime" the strategy's slow window is sized to catch |
+| AR(1) term (auto-regressive: the previous tick's return partly repeats), `phi=0.35` on the *return* | short-horizon persistence | the intraday momentum a short-window trend strategy must detect |
+| drift regimes (one of {0, ±0.5%, ±1.5%, ±3%} per session, each regime 10–25 sessions) | multi-day trends | the "regime" the strategy's slow window is sized to catch |
 | 1–3c half-spread, 300–5000 depth | costs + finite liquidity | the tax on immediacy (ch. 02), and a cap on what market orders can absorb |
 
 ### Knowledge box: what a synthetic feed captures — and what it cannot
@@ -59,14 +59,15 @@ plausible price process with real trend content.
    snapshot price up to depth. (Adverse selection, ch. 04, is invisible.)
 2. **Market impact.** A 10,000-share order moves the real book; here,
    depth is random and unreactive. Real cost models add impact
-   (empirically ≈ `k·σ·√(Q/V)` — square-root of your size relative to
-   volume), and the backtest under-costs everything.
+   (empirically ≈ `k·σ·√(Q/V)` — σ is the instrument's daily volatility, Q your order size, V the day's volume; the cost grows with the *square root* of your size relative to volume), and the backtest under-costs everything.
 3. **Spread dynamics.** The real spread widens in fast markets and before
-   news; here it is a fixed random draw. A strategy that trades on
-   volatiles is systematically under-costed.
-4. **Discontinuities.** Gaps, halts, limit-up/limit-down, feed drops,
-   stale prints. The feed never misbehaves; production feeds do, daily.
-5. **The cross-section.** One symbol, no correlation structure. Multi-asset
+   news; here it is a fixed random draw. A strategy that trades in fast,
+   high-volatility markets is systematically under-costed.
+4. **Discontinuities.** Gaps (the jump between one session's close and
+   the next open), halts, limit-up/limit-down, feed drops, stale prints.
+   The feed never misbehaves; production feeds do, daily.
+5. **The cross-section** (the *other* instruments, and how their prices
+   move together). One symbol, no correlation structure. Multi-asset
    strategies (pairs, baskets, volatility) cannot be studied at all.
 
 The honest read: **this backtest measures "does the plumbing work and does
