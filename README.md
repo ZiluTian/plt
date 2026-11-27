@@ -1,0 +1,117 @@
+# PLT — a C++ trading platform, built in stages
+
+PLT is a small but **complete** trading platform written in modern C++17,
+built from first principles in eight stages, each one backed by unit tests
+and a chapter in [`docs/book/`](docs/book/).
+
+It is designed as a learning artifact: a quant engineer reading the book
+while reading the code should be able to answer "why is it built this way?"
+at every step.
+
+```
+            market data (L1)
+                   |
+                   v
+            +--------------+      +----------------+
+            |  EventBus    |<---- | SyntheticFeed  |  (or a real L1/L2 feed)
+            +------+-------+      +----------------+
+                   | publish
+      +------------+------------+------------+
+      |                          |            |
+      v                          v            v
++-------------+   +------------------+   +------------+
+|  Strategy    |-->|      OMS         |-->|  Risk Mgr  |  (pre-trade gate)
+| (SMA cross)  |   | ids, table, cash |   +-----+------+
++-------------+   +----------+-------+         |
+      ^                    |  submit           | allow
+      | fills, updates     v                    v
+      |             +---------------------+
+      +-------------|    MatchingEngine   |  (limit order book,
+        (events)    |  price-time priority|   fees, cancels)
+                    +---------------------+
+                          | fills
+                          v
+                    +------------------+
+                    |     Portfolio    |  (positions, avg cost, cash, MTM)
+                    +------------------+
+                          | equity
+                          v
+                    +------------------+
+                    |  Risk Mgr (post- |  (daily-loss kill switch)
+                    |  trade, halting) |
+                    +------------------+
+```
+
+## What you can run
+
+| Command | What it does |
+|---|---|
+| `cmake -B build && cmake --build build` | build everything (header-only lib, no dependencies) |
+| `ctest --test-dir build` | 18 unit tests (matching, accounting, risk, analytics, feed) |
+| `./build/plt_backtest [seed] [days] [capital$]` | replay 250 synthetic sessions through the full platform, print performance stats, write `equity_curve.csv` |
+| `./build/plt_paper [sessions] [seed]` | a "paper trading" session with live logging of every order, fill, risk event |
+
+Both drivers use the **same platform code**; only the tick source differs
+(replayed vs. fresh). That property — one code path for backtest and live —
+is the central architectural decision, and it gets its own chapter
+([03](docs/book/03-events.md)).
+
+## Layout
+
+```
+include/plt/
+  types.hpp           integer-cents money model          (stage 1)
+  instrument.hpp      security reference data           (stage 1)
+  events.hpp          event payloads                    (stage 2)
+  event_bus.hpp       single-threaded pub/sub           (stage 2)
+  matching_engine.hpp limit-order book + fees           (stage 3)
+  oms.hpp             order management                  (stage 4)
+  portfolio.hpp       positions, cash, P&L              (stage 4)
+  risk_manager.hpp    pre-trade gate + kill switch      (stage 5)
+  strategy.hpp        SMA-crossover strategy            (stage 6)
+  synthetic_feed.hpp  seeded GBM+AR(1) L1 feed          (stage 7)
+  backtest.hpp        backtest driver                   (stage 7)
+  analytics.hpp       Sharpe, drawdown, VaR, ...        (stage 8)
+src/
+  plt_backtest.cpp    backtest CLI
+  plt_paper.cpp       paper-trading CLI
+tests/                self-contained test harness + 18 tests
+docs/book/            the book (one chapter per stage + glossary)
+```
+
+## The book
+
+Start with [00 — Roadmap](docs/book/00-roadmap.md), which maps every stage
+to its chapter, code, and tests, and tells you which chapters you can skip
+if you already know the material. The chapters double as the build log:
+each one explains what was added, *why*, and the quant/finance knowledge
+that justifies it — market structure, fixed-point money, price-time
+priority, the order lifecycle, average-cost accounting, risk limits,
+signal design, backtest pitfalls, and performance statistics.
+Chapters [11](docs/book/11-from-prototype-to-production.md),
+[12](docs/book/12-silicon-gpu-fpga-asic.md), and
+[13](docs/book/13-placing-the-prototype.md) are design-note appendices
+(no code): the production gap list; where GPUs, FPGAs, and ASICs fit in
+the architecture (the short answer: FPGAs inside the decision stages,
+GPUs on the research farm, silicon nowhere the strategy's horizon
+doesn't pay for it); and how this prototype compares to existing
+platforms (Nautilus Trader, QuantConnect LEAN, Freqtrade, Hummingbot,
+QuickFIX, the vectorized research engines) — including a complete
+registry of every simplification made and a phased, test-accepting
+improvement roadmap.
+
+## Honest limitations (read before quoting any number)
+
+- The feed is **synthetic** (seeded GBM with an AR(1) momentum term and
+  drift regimes). It is a price process, not a market: no order flow, no
+  queueing, no adverse selection. Results are what the strategy earns
+  *against the feed's structure*, which we deliberately make trend-y so a
+  trend strategy has something to find.
+- Costs are a flat 1 cent/share plus a 1–3 cent half-spread. Real costs
+  also include market impact (which grows with size), rebates, and spread
+  widening in fast markets.
+- Everything runs single-threaded and in-process. Chapter 11 maps the
+  gap between this prototype and a production system (multi-threading,
+  kernel bypass, reconciliation, failover).
+- If your backtest prints a Sharpe ratio above ~5, it is almost certainly
+  a bug or a data leak — even here, on a feed designed to be easy.

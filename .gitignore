@@ -1,0 +1,6 @@
+build/
+equity_curve.csv
+*.o
+*.a
+*.pyc
+__pycache__/
