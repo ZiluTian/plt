@@ -4,9 +4,19 @@ PLT is a small but **complete** trading platform written in modern C++17,
 built from first principles in eight stages, each one backed by unit tests
 and a chapter in [`docs/book/`](docs/book/).
 
-It is designed as a learning artifact: a quant engineer reading the book
-while reading the code should be able to answer "why is it built this way?"
-at every step.
+It is designed as a learning artifact — a **tutorial** — with two halves:
+
+- **The bench** — [`docs/GUIDE.md`](docs/GUIDE.md), a detailed hands-on
+  guide: build, run, read the output, follow a dollar through the code,
+  add your own strategy, add your own test, turn the knobs. ~90 minutes,
+  every output real.
+- **The log** — the book in [`docs/book/`](docs/book/): the *why* behind
+  every line, one chapter per stage, each with learning goals, the real
+  bug that stage caught, and closing **Q&A on C++ and on
+  finance/economics** plus a "try it yourself" exercise set.
+
+A quant engineer working through the guide while reading the book should
+be able to answer "why is it built this way?" at every step.
 
 ```
             market data (L1)
@@ -96,11 +106,19 @@ in turn, the build log of exactly these files.
 
 Start with [00 — Roadmap](docs/book/00-roadmap.md), which maps every stage
 to its chapter, code, and tests, and tells you which chapters you can skip
-if you already know the material. The chapters double as the build log:
-each one explains what was added, *why*, and the quant/finance knowledge
-that justifies it — market structure, fixed-point money, price-time
-priority, the order lifecycle, average-cost accounting, risk limits,
-signal design, backtest pitfalls, and performance statistics.
+if you already know the material. Then work the [detailed
+guide](docs/GUIDE.md) for the hands-on half (build, run, follow a dollar
+through the code, add a strategy, add a test).
+
+The chapters double as the build log: each one explains what was added,
+*why*, and the quant/finance knowledge that justifies it — market
+structure, fixed-point money, price-time priority, the order lifecycle,
+average-cost accounting, risk limits, signal design, backtest pitfalls,
+and performance statistics. Every chapter follows the same shape: learning
+goals → the contract → the code → knowledge boxes → the real bug that
+stage caught → **Q&A (C++)** → **Q&A (Finance & economics)** → a
+"try it yourself" exercise set, so the book works both read-through and
+looked-up.
 Chapters [11](docs/book/11-from-prototype-to-production.md),
 [12](docs/book/12-silicon-gpu-fpga-asic.md), and
 [13](docs/book/13-placing-the-prototype.md) are design-note appendices

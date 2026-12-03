@@ -2,6 +2,19 @@
 
 > *Stage 1. Files: `include/plt/types.hpp`, `include/plt/instrument.hpp`.*
 
+**Learning goals.** By the end of this chapter you should be able to:
+
+- state the three arguments for integer-cents money, in the order the book
+  makes them (correctness/auditability → range → performance as a side
+  benefit);
+- give the range argument from memory: worst realistic notional (10¹²
+  cents), worst intermediate product (~10¹⁴), the `int64` bound
+  (±9.2×10¹⁸);
+- read a Level-1 quote — bid/ask/spread/half-spread/mid/last — and say
+  which of them you can actually trade at, and at what cost;
+- define tick size and lot size, and say where each is used (validation,
+  risk checks).
+
 ## What this stage builds
 
 Two contracts everything else stands on:
@@ -135,6 +148,122 @@ the wrong threshold until the numbers were printed. Rule: in this codebase,
 **the unit is part of the name** — `dollars(100)` reads as "one hundred
 dollars", `Cents` fields never carry a unit label, and any test that
 asserts money asserts it in the same unit it was computed.
+
+## Q&A: C++
+
+**Q: Why `std::llround` rather than a plain `static_cast<Cents>(d * 100.0)`?**
+`static_cast` from a floating type to an integer *truncates toward zero*:
+`dollars(1.005)` becomes 100, not 101. `std::llround` rounds to the
+nearest integer (ties away from zero), so the price→cents boundary has a
+*defined* rounding direction — and it is one of only two places in the
+system where a double becomes a `Cents` (the other is the feed's
+price generation, ch. 09). Rounding is a policy; the policy belongs in one
+named function, and the test in the guide (Part 6.2, `dollars_rounds_nearest`)
+is the version-controlled record of which policy.
+
+**Q: Why `int64` for money, and why not a decimal or `long double` type?**
+`int32` overflows at ±2.1×10⁹ cents — about ±$21 million — which a single
+large position passes without ceremony. `int64` runs to ±9.2×10¹⁸, and
+the worst realistic values in this system are ~10¹² cents (notional) with
+intermediate products ~10¹⁴ — four or more orders of magnitude of headroom
+(the range argument, ch. 02). `long double` or a decimal library would
+reintroduce the *representation* problem (most decimal currency values are
+not exact in binary) with slower arithmetic — the point is exact,
+auditable arithmetic, and scaled integers give it natively. It is also,
+incidentally, the FPGA's favorite data type (ch. 12.4): the auditability
+decision and the silicon-friendliness decision are the same decision.
+
+**Q: What is `using Cents = std::int64_t;` doing, and what would be
+stronger?**
+A type alias that names the *role* (money in cents) rather than the *type*
+— `typedef` is the older spelling of the same thing. The honest stronger
+version is a distinct type (`struct Cents { std::int64_t v; };`) so the
+compiler rejects `Cents + double` outright: today the "indicators may use
+doubles, money never may" rule (ch. 08) is enforced by *review* and by the
+conversion happening exactly once at a named boundary; with a distinct
+type it would be enforced by *construction*. The alias buys the smaller
+good: the unit is visible in every signature, which is what made ch. 02's
+trap (the test written in the wrong unit) a *reading* error instead of a
+silent one.
+
+**Q: What happens if `price × qty` actually exceeds `int64`?**
+Undefined behavior — the compiler may do anything (in practice it wraps).
+The design's first line of defense is the range argument (10¹⁴ worst case
+vs the 9.2×10¹⁸ bound — stated in the design, not discovered in the field);
+the second line is checked arithmetic (`__builtin_mul_overflow`, or a
+`__int128` intermediate), which ch. 14.1 names as the follow-up answer.
+The discipline: when the bound stops being obvious (a new instrument with
+a $10⁵ price, a position limit raised tenfold), the checked path is where
+the overflow goes — it is a named, tested, *audited* overflow, not a wrap.
+
+## Q&A: Finance & economics
+
+**Q: Why do exchanges set tick sizes, and what does "prices in cents make
+the tick size *data*" mean?**
+The tick size (price increment) is the smallest allowed price change the
+venue enforces: 1 cent for most US equities, smaller for some, a variable
+"dynamic tick" on index futures (ch. 02's knowledge box). Storing prices
+as integer cents makes the tick a property of the *instrument record*
+(`Instrument.tickSize` — data, validated by a check) rather than a
+floating-point artifact that "happens to be representable": a price is
+legal iff it is an integer multiple of the tick, a one-line test on
+integers (ch. 11's order-validation note is where venues live; here the
+OMS/risk do it).
+
+**Q: What is a basis point, and why does the book think in bps rather than
+cents?**
+1 bp = 0.01% of price (ch. 02's quote box). Cents are an *absolute* unit;
+bps are *relative* — 2 cents on a $100 instrument is 2 bps, but 2 cents on
+a $2,000 instrument is 1 bp. Costs (spread, fee, impact) scale with price,
+so their natural unit is bps: a 1–3 cent half-spread on a ~$100 instrument
+is "1–3 bps per side," which is the right order of magnitude for a large
+liquid equity (ch. 02) and comparable across instruments in a way cents
+are not. When the book quotes a cost, it is in bps; when the code stores a
+cost, it is in cents — the translation is ×(price/100).
+
+**Q: Why does the bid-ask spread exist at all? Who pays it and who earns
+it?**
+The spread is compensation for *providing liquidity*: the maker earns it
+for standing ready and absorbing risk — inventory risk and, above all,
+adverse selection (ch. 04: the orders that fill fastest are the ones where
+the price was about to move against the maker, because informed flow shows
+up first). The taker pays it for the *immediacy* of crossing now rather
+than waiting in the queue (ch. 02's "cost of immediacy"). The spread is
+the price of information asymmetry, charged per cross — which is why it is
+a *tax on turnover* (ch. 01) and why the cost model of every strategy
+contains a term that is exactly this (ch. 04's fee/rebate box).
+
+**Q: What is Level 2, and why does the book model only a single
+pseudo-level?**
+L2 is the depth at *each* price level (5,000 shares at 99.99, 3,000 at
+99.98, …) versus L1's top-of-book only (ch. 02's quote box). The prototype
+models the market as a single pseudo-level at the snapshot's bid/ask with
+finite depth (ch. 04): for the order sizes traded here, the top of book is
+where all the action is, and a pseudo-level keeps the matching engine at
+~200 lines. Walking *multiple* levels (a market order consuming level by
+level at a weighted-average price) is the documented production upgrade
+(ch. 11.4's fill-price realism; the guide's Part 5 exercises sketch it) —
+a simplification with a cost, registered as M3 in ch. 13's registry.
+
+## Try it yourself
+
+1. In `types.hpp`, add a `fmt2(Cents)` that formats with a thousands
+   separator (`12345678` → `"123,456.78"`) and add a test in
+   `tests/test_types.cpp` (create it per the guide's Part 6.3, with the
+   CMakeLists entry). Edge cases to pin: 0; sub-dollar; exactly one
+   thousand dollars; a negative value; a value just under a thousand.
+2. Write `bool checkedMultiply(Cents a, Cents b, Cents& out)` — false on
+   `int64` overflow (a `__int128` product, or the division check
+   `a != 0 && b > LLONG_MAX / a` for the positive case, signed-aware).
+   Tests: the boundary cases (`LLONG_MAX / 2` × 2 succeeds; `LLONG_MAX − 1`
+   × 2 fails) and the zero cases. This is ch. 14.1's "what if it
+   overflowed?" follow-up, made into a function.
+3. Give `Instrument` a `bool validate() const` (`tickSize >= 1`,
+   `lotSize >= 1`, symbol non-empty) and call it from `OMS::order()`
+   (reject with a named reason if the symbol's instrument fails). The
+   test: an order on a symbol whose `tickSize` is 0 is rejected with the
+   reason — which is ch. 04's "order validation lives in the OMS/risk
+   here, on the venue in reality" made into a line of code.
 
 ## Where to go next
 

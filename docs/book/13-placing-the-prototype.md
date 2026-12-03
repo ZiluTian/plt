@@ -5,6 +5,23 @@
 > specific feature lists as snapshots and the comparison *axes* as the
 > durable part.*
 
+**Learning goals.** By the end of this chapter you should be able to:
+
+- compare platforms on the eight *axes* (role, execution model,
+  backtest↔live sharing, concurrency, coverage, durability, verification,
+  cost realism) rather than on feature lists;
+- place the prototype on those axes and read the pattern: "every cell is
+  minimum viable, and each minimum is a chapter";
+- name the one idea worth stealing from each major platform (the
+  substitution boundary, the Time Frontier, the dry-run gate,
+  hot/cold separation, sequence/resend semantics, two-engines-one-spec);
+- use the simplification registry (M/O/S/R/A/T/I) as the single source
+  of truth for what the prototype leaves out, with the chapter that is
+  the receipt;
+- state the improvement roadmap's phases (P0 realism → P1 production
+  floor → P2 scale/ops → P3 specialization), each item with its
+  acceptance test, and the adopt-vs-build line.
+
 ## How to read this chapter
 
 Compare platforms on **axes**, not names. The axes are stable; the
@@ -389,6 +406,204 @@ an extreme-latency requirement that demands a bespoke hot path (ch.
 12), a compliance regime that forbids third-party cores, or a research
 program whose entire value is in controlling every line — which is,
 of course, exactly why this book exists.
+
+## Q&A: C++ (and systems)
+
+**Q: The prototype and Nautilus are "nearly twins." State the
+architectural decision they share, and the one that differs.**
+Shared: single-threaded, synchronous, registration-order dispatch
+*inside the engine boundary* — Nautilus's bus "explicitly requires calls
+from the same thread as the event loop; handlers execute synchronously
+in priority order" (ch. 13.3); this book does the same with registration
+order in place of priority order (ch. 03). Both make determinism a
+correctness property, not a performance choice. The difference: Nautilus
+formalizes the **substitution boundary** — `NautilusKernel` under both
+`BacktestEngine` and `LiveNode`, data and execution clients routed into
+a *parameterized* SimulatedExchange (fill/fee/latency/order-book models
+as first-class swappable components) in backtest and into venue adapters
+in live; "everything below that boundary runs identical code." This
+book's `Backtester` wiring (ch. 09) is the same boundary at prototype
+scale, with fee and spread *hardcoded* in the engine instead of
+swappable — roadmap item P0.2 ("cost models as components," ch. 13.6).
+The lesson: the *shape* (one kernel, two clients) is the architecture;
+the *surface* (parameterized cost models, ~15 adapters, multi-asset) is
+the engineering program — and this book documents the shape.
+
+**Q: LEAN "buys speed at the price of the bit-reproducible backtest."
+What exactly does it give up, and what mechanism replaces it?**
+It gives up the total order on events *as a guarantee*: LEAN is
+multi-threaded and in live trading triggers order events *immediately
+from the brokerage thread, asynchronously* (ch. 13.3) — so "the OMS
+applied the fill before risk saw the new equity" becomes a race to
+manage (thread-safe collections or locks, its recommendation) rather than
+a property of the schedule. The replacement mechanism is a *different*
+one: run an **out-of-sample backtest in parallel with the live run** and
+reconcile the two equity curves — "a perfectly reconciled algorithm has
+an exact overlap between live and OOS equity curves" (ch. 13.3). That is
+a genuinely elegant production technique, and it is roadmap item P1.5 in
+disguise (ch. 13.6: "replay the logged live day through the backtester
+and diff the curves"). Stated plainly: this book's determinism makes the
+backtest *reproducible* (re-run, same numbers, ch. 09) — which is what
+makes the unit tests possible (ch. 03); LEAN's throughput makes the live
+run *faster*, so the verification instrument becomes the parallel OOS
+check instead. Same goal (trust the live-vs-backtest agreement),
+different instrument (reproducibility vs. reconciliation) — and the
+choice is a *concurrency philosophy*, not a feature-list difference
+(ch. 13.2's axis 4).
+
+**Q: Why is "screen vectorized, verify event-driven" the mature
+workflow, and where does the co-simulation principle appear?**
+The vectorized engine (NumPy/Cython over full dataframes, ch. 13.3) is
+10–100× faster *for screening* — "which 20 of 400 parameter sets
+deserve event-driven verification" — because screening needs *rank
+order*, not *fill truth*. It pays for the speed with two things this book
+treats as correctness: (1) look-ahead becomes a *property of the data
+layout* (the whole history is an array; a feature computed on the full
+column silently uses the future — ch. 09's per-tick sequence makes
+look-ahead *effortful by construction*; LEAN's "Time Frontier" is the
+same contract with a name); (2) execution realism becomes a *scalar you
+fake* (`fill = close × (1 + slippage)`), which answers "which parameters
+look promising," not "would *this* order, at *this* size, on *this*
+book, have filled at *this* price" (ch. 04's matching engine answers the
+second). The mature workflow is both engines, and the *bridge* is the
+co-simulation principle of ch. 12.4 — one specification, two
+implementations, diff the outputs — applied to backtesting instead of to
+silicon (ch. 13.3: "notice that this is exactly the co-simulation
+principle ... applied to backtesting").
+
+**Q: The registry lists ~33 simplifications (M/O/S/R/A/T/I). What
+discipline does the registry embody that the scattered "honest
+limitation" notes across the chapters do not by themselves?**
+Three properties, consolidated (ch. 13.5): (1) *completeness* — "this
+table is the single source of truth; the chapters are the receipts" (the
+scattered notes are the *evidence*, the registry is the *index*); (2)
+*cost attribution* — every row names the chapter where the *cost* of the
+simplification was paid (M4's impact cost in ch. 09/11.4; A2's margin
+cost in ch. 06 — the simplification is not free, it is *priced*, and the
+price is in the book, not the reader's imagination); (3) *exitability* —
+each row is a candidate roadmap item (the registry and the P0–P3
+roadmap, ch. 13.6, are the *same list* viewed two ways: the registry
+says "what is missing," the roadmap says "in what order to add it, with
+the acceptance test that proves it"). The discipline: a simplification
+is *legitimate* iff it is (a) named, (b) costed (a chapter that pays
+it), and (c) exitable (a roadmap item with an acceptance test) — the
+registry is the *audit* of the book's own simplifications (ch. 14.6's
+rule 4: "the ch. 13 registry is the template" for stating
+simplifications out loud).
+
+## Q&A: Finance & economics
+
+**Q: The adopt-vs-build line: "stop reimplementing the surface — adopt
+Nautilus or LEAN." Make the case, and state the four exceptions.**
+The case: the *surface* (venue adapters, a curated data catalog,
+multi-asset accounting, the full order-type set, persistence) is
+*commodity engineering* — the same work every firm does, already
+*solved* in open source (Nautilus, LEAN — Apache 2.0), and the
+*verification* of that surface (reconciliation, feed recovery, corporate
+actions) is where the *bugs live* (ch. 11.7: "the most underrated
+component"). Adopting the framework buys the *verified* version of the
+commodity work, and the *saved effort goes to alpha and verification*,
+"which no framework gives you" (ch. 13.6, verbatim). The *kernel* (the
+event vocabulary, the one-code-path property, the single writer of cash
+— ch. 03/05/09) is *not* commodity: it is the *architecture* this book
+built (ch. 11's thesis: "the prototype's architecture ... is the
+production architecture"). So the decision is: *build the kernel*
+(ch. 01–10), *adopt the surface* (ch. 13.6), spend the saved effort on
+alpha and verification (ch. 08: "the interesting question would be
+*which features* beat it"). The four exceptions where rebuilding is
+rational (ch. 13.6): (1) a *proprietary or exotic venue* the framework's
+adapters don't cover (ch. 13.1's venue-infrastructure layer, ch. 11.5);
+(2) an *extreme-latency requirement* demanding a bespoke hot path (ch.
+12's rule zero — the framework's generic event loop does not meet a
+~1–20 µs budget, ch. 12's table); (3) a *compliance regime that forbids
+third-party cores* (the audited kernel — ch. 11.6's durable logs, ch.
+14.3's "the tests are the executable invariants" — is itself a
+compliance artifact; a framework's black-box kernel is not auditable at
+the line level); (4) a *research program whose entire value is in
+controlling every line* (ch. 12.4's co-simulation needs the C++ to *be*
+the specification; a framework's kernel is an implementation, not the
+spec — "which is, of course, exactly why this book exists," ch. 13.6).
+
+**Q: "Dry-run as the pre-live gate is exactly this book's paper mode,
+industrialized" (Freqtrade). What does *industrialized* add that the
+prototype's paper driver does not have?**
+The prototype's paper mode (ch. 09's `plt_paper`) is *synthetic* data +
+simulated execution: it verifies the *plumbing* (fills, fees,
+accounting, risk halts, P&L stats — ch. 09's "arithmetic correctness of
+the full pipeline") against a *seeded* feed. Industrialized (Freqtrade's
+dry-run, ch. 13.3) adds the **missing rung** — the *sandbox*: **real-time
+data + simulated execution** (ch. 13.3: "Nautilus has three contexts —
+*backtest* (history, simulated execution), *sandbox* (**real-time data,
+simulated execution**), *live* (real data, real execution) ... the true
+sandbox — a live feed with a simulated venue — is the missing rung
+between the backtest and real money"). The prototype's paper mode is the
+backtest context (synthetic data); the sandbox is the *realism* upgrade
+on the data side — order flow, spread dynamics, discontinuities (ch.
+09's gap list) — with the *safety* of simulated execution preserved
+(no real orders, ch. 11.5's wire layer is what the sandbox does *not*
+touch). Roadmap item P1.2 (ch. 13.6: "real feed adapter + sandbox mode
+... sandbox = live feed + simulated venue (the missing Nautilus rung)";
+acceptance test: "injected gap ⇒ stale ⇒ no orders; resync restores;
+sandbox replay of a logged day reproduces the day's fills").
+
+**Q: Hummingbot's hot/cold wallet split is "the kill-switch idea applied
+to credentials." State the mapping, precisely.**
+The kill-switch split (ch. 07): *halt* is *policy* (owned by risk — the
+hard stop that "even a hand-entered order would die" in), *flatten* is
+*execution* (owned by the strategy — it knows what "flat" means for its
+positions), and the invariant is that the halt "must not depend on the
+strategy working" (ch. 07). The hot/cold wallet split (ch. 13.3) maps
+the same structure onto *credentials*: the **hot wallet** (order-placement
+keys) is the *execution* side — it places orders, it is the path that
+gets compromised in an incident; the **cold wallet** (withdrawal keys) is
+the *policy* side — it holds principal, and it is *not reachable from the
+execution path* ("so a compromised execution path cannot move principal,"
+ch. 13.3). The interface between them is the *trust boundary* (ch.
+13.3: "policy (halt) and execution (trade) get different trust
+boundaries") — exactly as the interface between halt and flatten is the
+*event* (`TradingHalted`, ch. 03's vocabulary). The invariant carries
+over: the *halt* (the cold wallet's unreachability) must not depend on
+the *execution* path (the hot wallet) working — a compromised execution
+path can trade (its key works) but cannot move principal (the withdrawal
+key is in a different trust domain). Ch. 13.3's one-liner, verbatim: "a
+design this platform never needed at prototype scale and would need the
+day real keys exist (roadmap §13.6-P3)" — P3.4's acceptance test makes
+it checkable: "a compromised execution path can trade, and cannot
+withdraw" (ch. 13.6).
+
+## Try it yourself (design exercises)
+
+1. **The axes, for a new entrant.** Pick one platform *not* in ch. 13.1's
+   landscape (a commercial suite, a newer open-source engine, a
+   research-only framework) and fill in the eight axes (ch. 13's "How to
+   read this chapter": role, execution model, backtest↔live code
+   sharing, concurrency philosophy, coverage, state durability,
+   verification regime, cost realism). The deliverable is the *placement*
+   — a point in the space (ch. 13: "compare platforms on **axes**, not
+   names. The axes are stable; the features move") — not a feature list.
+2. **The registry, as an exit plan.** Take five rows from ch. 13.5's
+   simplification registry (spread across M/O/S/R/A/T/I if you can) and,
+   for each, write: the *roadmap item* that exits it (ch. 13.6's P0–P3,
+   with its acceptance test), the *phase* it lands in (P0 realism / P1
+   production floor / P2 scale and operations / P3 specialization), and
+   the *chapter* that is the receipt (the "cost documented" column). The
+   point: the registry and the roadmap are the *same list* viewed two
+   ways — the registry says "what is missing," the roadmap says "in what
+   order to add it, with the acceptance test that proves it" (ch. 13.6:
+   "each item ships with the acceptance test that proves it").
+3. **The adopt-vs-build, for a specific need.** Take *one* of ch. 13.6's
+   four exceptions (proprietary/exotic venue, extreme-latency
+   requirement, compliance regime forbidding third-party cores, research
+   program whose value is in controlling every line) and instantiate it
+   for a specific firm (a prop shop with a proprietary venue; a market
+   maker with a ~1–20 µs budget — ch. 12's table; a regulated fund with
+   a compliance regime — ch. 11.6's durable logs; a research firm with a
+   co-simulation program — ch. 12.4). State the *decision* (adopt
+   Nautilus/LEAN and spend the saved effort on alpha and verification,
+   vs. rebuild the surface from this prototype), name the *exception*
+   that justifies the build, and sketch the *roadmap phase* the firm
+   would start with (ch. 13.6: "each phase is independently valuable and
+   each item ships with the acceptance test that proves it").
 
 ## Where to go next
 

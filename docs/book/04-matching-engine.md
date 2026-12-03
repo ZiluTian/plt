@@ -3,6 +3,20 @@
 > *Stage 3. Files: `include/plt/order.hpp`, `include/plt/matching_engine.hpp`,
 > `tests/test_matching.cpp` (7 tests).*
 
+**Learning goals.** By the end of this chapter you should be able to:
+
+- state the six LOB invariants the tests pin down (passive-price fills,
+  resting non-crossers, FIFO per level, IOC remainder, market-walks-through
+  a rest, partial-cancel retention);
+- explain price-time priority and why the alternative rules (random,
+  pro-rata, display-based) get gamed;
+- explain taker/maker economics: where the spread goes, what a rebate is,
+  what adverse selection is, and why passive execution is a legitimate
+  cost tool;
+- name the order types and TIFs the engine supports (LIMIT/MARKET,
+  GTC/IOC) and the ones it documents as missing (FOK, DAY, post-only,
+  iceberg).
+
 ## What this stage builds
 
 A **limit-order book (LOB)**: the data structure every exchange runs,
@@ -135,6 +149,149 @@ after the market moved is easy to implement as "always rest" or "always
 cross". The correct rule is *re-evaluate on every snapshot*
 (`passiveMatching()` runs at the top of `onSnapshot`), which is what makes
 invariant 5 hold.
+
+## Q&A: C++
+
+**Q: Why `std::map<Cents, std::deque<Rest>, std::greater<Cents>>` for the
+bids — and not `std::multimap` or `std::unordered_map`?**
+Levels must be *ordered*, because matching walks in price order: the best
+bid is the *largest* key (hence `std::greater` — `begin()` is the top of
+book, one `begin()` and you have the touch), the best ask the *smallest*
+(default order), and the crossing loop consumes levels in that order. An
+ordered container keyed by price gives the top of book for free at
+O(log L) per level operation, L = distinct price levels (ch. 14.1's second
+question). `std::multimap<price, order>` conflates the two orderings —
+price order *and* arrival order in one key, so you cannot get FIFO within
+a price without scanning; `std::unordered_map` throws away the price order
+you match against entirely. Within a level, FIFO priority is exactly a
+queue: `std::deque` gives O(1) `push_back`/`pop_front` with stable access
+to the front (the order being filled).
+
+**Q: What is the actual cost of this book, and what does a production
+engine do instead?**
+Two documented costs (ch. 04's "honest costs," ch. 14.1): (1) `std::map`
+is a pointer-chasing red-black tree — a cache miss per level operation
+(levels are scattered nodes, not contiguous). Production engines use a
+sorted vector of levels or a B-tree-like structure for the *level* axis,
+trading O(L) level insertion for cache locality at the level count a real
+book has (thousands, not the prototype's handful). (2) Cancel is O(n)
+within a level — the deque scan in `removeFrom` (ch. 14.1 names it).
+Production engines keep an id→position index per level (or an order
+*list* with O(1) unlink) so cancel is O(1). The prototype pays the
+simpler structure and *names the cost* — the cost is documented, not
+hidden (ch. 14.1's "the cost of the one you didn't").
+
+**Q: Why store the resting orders in a `std::deque` rather than a
+`std::list` (or a `std::vector`)?**
+FIFO with O(1) at *both* ends, in contiguous memory: `std::deque` is
+chunked (each chunk flat) — no per-order heap node, no allocation per
+resting order, and the hot path touches exactly the two ends (fills pop
+the front, new rests push the back). `std::list` is a node per order
+(one allocation per order, a cache miss per `pop_front` — correct, slower,
+and the allocation is on the *resting* path, which is the path a
+high-frequency flow hammers). `std::vector` is O(1) at the back but O(n)
+at the front (a pop from the front moves the whole level) — the wrong end
+for the fill side. The deque is the container whose cost profile matches
+the access pattern: both ends hot, the middle cold (it is only scanned by
+cancel, which is the documented O(n), above).
+
+**Q: What does `front().qty -= fill` accomplish that replacing the order
+with a new one would not?**
+Partial-fill retention (ch. 04's "what the real engine also does"): after
+a partial fill, the remainder stays at the *original price* with the
+*original time* — its *queue position* (invariant 6; the test
+`cancel_partially_filled_resting_order` pins the cancel half). A new order
+object (or an erase-and-reinsert) would take a *new* time — jumping the
+queue — or would require copying the old time into the new object, which
+is a bug source (the time is the second half of the price-time key, ch. 02's
+queue-discipline argument). Mutating the `Rest` in place — the quantity
+down, the time untouched — is the implementation of the rule: the order
+did not leave the level, so its place in the line did not change.
+
+## Q&A: Finance & economics
+
+**Q: Why price-time priority? Why not random, pro-rata, or
+display-based?**
+Price-time is the unique rule that is *time-stable* — you cannot improve
+your queue position by cancelling and resubmitting (the queue is a line,
+and resubmitting puts you at the back of it) — and *observable*: you can
+compute your own queue position from public L2 data (ch. 04's knowledge
+box). Any other rule is inferable and therefore gameable by rational
+participants: random lets a fast canceller re-roll; pro-rata rewards size
+at the expense of the small order and distorts the visible depth;
+display-based rules on what is *shown* rather than what is *queued* (the
+display is manipulable — post a small display, hide the size). Venues add
+pro-rata and random *variants on top of* price-time for large block
+liquidity (ch. 02's book box) — price-time is the substrate, the
+time-stable, observable floor.
+
+**Q: A maker earns the spread but loses to adverse selection. State the
+trade in one sentence.**
+The orders that fill *fastest* are the ones where the price was about to
+move against you — informed flow shows up first (ch. 04's taker/maker box)
+— so the spread and any rebate the maker collects must cover the expected
+loss to the informed traders who pick the maker off; that balance — rebate
+vs. getting picked off — is *the* economic decision in market making, and
+it is why passive execution (resting limit orders, "post and cancel") is
+a legitimate cost-reduction tool for large institutional orders (ch. 11.4's
+passive execution) at the price of inventory risk and the pick-off.
+
+**Q: What is a maker rebate, and how can a market maker profit from a flat
+market?**
+A maker rebate is a small per-share payment the venue pays the *maker*
+for supplying liquidity — the taker's fee often funds it, so the flow is
+taker → venue → maker (ch. 04's fee box: "real venues often charge takers
+and rebate makers"). In a flat market, the MM earns spread + rebate on
+each side it fills, *minus* inventory risk (the position it accumulated
+waiting) and the adverse-selection losses (the fills where the market
+moved against it, above). The net is the market-making edge — positive
+when the pick-off rate is low enough — and it is the *only* reason a
+market maker can be flat-market profitable: the rebate converts "waiting
+is free" into "waiting is paid, but the paid fills are the bad ones."
+
+**Q: When is an IOC the right order type, and when is a GTC resting
+order right?**
+IOC ("now or nothing") when you want *certainty of no residual*: fill
+what you can at this price, cancel the rest — no queue risk, no stale
+rest, no "what is still on the book" state to reconcile (ch. 04's
+invariant 4; the strategy's flatten orders are GTC here, but a
+time-constrained flatten would be IOC). GTC (resting) when you want
+*price discipline over time*: rest at your price and let the market come
+to you — you accept queue risk (ch. 02's queue position) and adverse
+selection (ch. 04) in exchange for the maker economics (the spread, the
+rebate). The engine's MARKET order is "IOC with no price" (it never rests;
+leftover cancels — ch. 04's TIF table). The documented additions — FOK
+(all-or-nothing, atomic), DAY (cancel at session end), post-only (reject
+if it would cross), iceberg (display less than size) — are the roadmap
+items (ch. 13's P0.5), each with an acceptance test.
+
+## Try it yourself
+
+1. **Multi-level walking.** The current engine has a single pseudo-level
+   (ch. 13's M3). Add a *second* ask level to the simulated market (a
+   `ask2_` price + depth, one tick worse than `ask_`) and make a market
+   sell that exceeds the top level's depth consume the *next* level at a
+   weighted-average fill price. The test: a market sell of 150 against
+   (100 @ 100.10, 100 @ 100.15) fills 100 @ 100.10 and 50 @ 100.15, and
+   the fill event's price is the weighted average (100.13, to the cent).
+   This is ch. 11.4's "fill-price realism" seed, made real.
+2. **Post-only.** Add `OrderType::POST_ONLY`: a limit order that *would*
+   cross is *rejected* (with a reason), never filled. Tests: a post-only
+   buy at the ask price is rejected (it would print immediately); a
+   post-only buy one tick below the ask rests; a post-only buy that rests
+   and then gets walked through by the market *does* fill (it is a resting
+   order once it has rested — the reject is at submission only). This is
+   ch. 13's P0.5, one of the three.
+3. **Self-trade prevention (STP).** The engine currently *allows* a match
+   where both legs are our own (ch. 04's "what the real engine also does";
+   ch. 13's O2): the OMS applies both legs (ch. 05's self-trade note).
+   Implement the venue rule instead: `submit` refuses (or self-cancels,
+   per a named policy) a match where the counterparty is our own resting
+   order. The test: two of our orders that would match → zero fills, one
+   order cancels, both states consistent. Then answer the question the
+   existing test suite poses: *which existing test's premise breaks, and
+   why is that the correct break* (the self-trade leg in
+   `test_matching.cpp` is modeling the simplification, not the venue).
 
 ## Where to go next
 

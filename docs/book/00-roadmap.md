@@ -1,8 +1,28 @@
 # 00 — Roadmap: how this platform was built
 
-This book is a build log: eight stages, each one a chapter, each one
+This book is a tutorial: eight build stages, each one a chapter, each one
 leaving the platform compiling, tested, and runnable. Reading order is
-stage order; every chapter says exactly what it added.
+stage order; every chapter says exactly what it added. It is written as a
+build log — every chapter ends with the real bug that stage caught — and
+as a reference: every chapter now opens with its learning goals and ends
+with **Q&A (C++)** and **Q&A (Finance & economics)** plus a
+**Try it yourself** exercise set, so the book works both read-through
+and looked-up.
+
+## The two halves of the repo
+
+- **The bench: [`docs/GUIDE.md`](../GUIDE.md) — the detailed guide.**
+  Build, run, read the output, follow a dollar through the code, add your
+  own strategy, add your own test, turn the knobs. Start here if you want
+  the platform *running*; it is ~90 minutes of hands-on work with real
+  outputs.
+- **The log: this directory.** The *why* behind every line: the build
+  order, the design decisions, the finance/economics that justifies each
+  one, and the seven real bugs (one per stage) with their general rules.
+
+**Suggested first pass:** this page → the guide (parts 1–4) → chapters
+02–10 with the code open → chapters 11–13 → chapter 14 (the interview
+payoff). The guide's Part 9 maps each part to its chapters.
 
 | Stage | Chapter | Code (files touched) | Test evidence | One-line summary |
 |---|---|---|---|---|
@@ -52,17 +72,30 @@ latest prices) — and **mark**: to value a position at its latest price.
 
 ## How to read each chapter
 
-1. **What this stage builds** — the contract (what the component is
+Every chapter has the same shape:
+
+1. **Learning goals** — what you should be able to state, at the end.
+2. **What this stage builds** — the contract (what the component is
    allowed to do, and what it promises).
-2. **The code** — short excerpts with commentary; the full source is the
+3. **The code** — short excerpts with commentary; the full source is the
    ground truth, the excerpts are the map.
-3. **Knowledge boxes** — the finance/economics that justifies the design
+4. **Knowledge boxes** — the finance/economics that justifies the design
    decisions: market microstructure, why floating point is banned from
    money, why price-time priority exists, what a kill switch is for, what
    a backtest is *not*.
-4. **The trap we hit** — each chapter ends with the real bug found while
-   building that stage, and what it teaches. (These bugs are not
-   dramatized; they are the ones that actually happened.)
+5. **The trap we hit** — the real bug found while building that stage,
+   and what it teaches. (These bugs are not dramatized; they are the ones
+   that actually happened.)
+6. **Q&A: C++** — the language questions the chapter's code raises
+   (containers and their real costs, the forwarding reference, move vs.
+   copy, the re-entrancy rule, the determinism checklist).
+7. **Q&A: Finance & economics** — the domain questions the design
+   answers (the cost of immediacy, why price-time, why marked equity,
+   what a backtest is not, the Sharpe caveats).
+8. **Try it yourself** — a short exercise set: coding exercises for the
+   build stages (02–10), design exercises for the notes chapters (11–14).
+   Each one is scoped to an afternoon or less and lands on a test or a
+   printed number.
 
 ## Conventions
 

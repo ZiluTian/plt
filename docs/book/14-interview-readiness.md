@@ -6,6 +6,21 @@
 > a whiteboard problem comes around, that you have already built a
 > reference solution.*
 
+**Learning goals.** By the end of this chapter you should be able to:
+
+- state the three layers a trading-firm C++ interview tests (language
+  depth, system design, domain "why") and the answer shape that works in
+  all three (invariants → structures → complexity → edge cases → what
+  breaks at scale);
+- answer the C++ questions §14.1 collects, *with the numbers* (the range
+  argument, the container costs, the re-entrancy rule);
+- solve the ten whiteboard problems in §14.3 with the invariants stated
+  *before* the structures and the edge cases named *before being asked*;
+- quote the §14.5 confidence-layer numbers (252, Sharpe 1–3, −50%→+100%,
+  1–3 bps, `k·σ·√(Q/V)`, int64's 9.2×10¹⁸) from memory;
+- run the §14.6 60-second pitch and its five rules, and tell one of the
+  book's seven trap stories with symptom, fix, and general rule.
+
 ## What a trading-firm C++ interview actually tests
 
 Three layers, in order of how much they discriminate:
@@ -409,6 +424,204 @@ library: seven real bugs, each with a general rule. Telling one — with
 the symptom, the fix, *and* the rule — is worth more than any list of
 design patterns, because it proves the loop: build → bug → rule →
 test.
+
+## Q&A: C++ (the follow-ups §14.1 does not cover)
+
+§14.1 collects the questions and the answers; these are the *second
+level* — the follow-ups the interviewer asks to see whether the answer
+was built or memorized.
+
+**Q: Events in this codebase are value types (plain structs). Why did
+the design pick value semantics for events, and what breaks if events
+become references into a shared store?**
+Three invariants depend on it. (1) *No temporal aliasing*: handlers run
+synchronously to completion (ch. 03), so with value events no handler
+can observe a payload that a *later* handler mutates — a shared payload
+would introduce a second, subtler form of re-entrancy (not the call
+returning early, but the *data* changing under a handler that has not
+finished with it). (2) *Log-ability*: the production event log (ch. 11.6)
+serializes the event; a value serializes cleanly, a pointer serializes a
+*dangling reference* unless the store is also logged — and replay (ch.
+09's one-code-path) then depends on store identity, not just event
+order. (3) *Determinism by construction*: bit-reproducible runs (ch. 09)
+mean the same *bytes* through the pipeline; value events make the event
+stream a pure byte stream. The cost is the documented one (ch. 14.1's
+bus question): a copy per publish — production shrinks the copy (symbol
+index), it does not change the semantics.
+
+**Q: "You are single-threaded. I hand you 16 cores and 100× the tick
+rate. Walk me through the upgrades, in order, and the contract each one
+must preserve."**
+Order by payoff-to-risk, each preserving the invariant that makes the
+rest valid: (1) *payload* — symbol index instead of string (no contract
+changes; the copy shrinks); (2) *transport* — the bus becomes per-event-
+type SPSC rings (ch. 11.3), preserving the *only* load-bearing
+transport contract: OMS before readers (registration order, ch. 05);
+(3) *the book* — an id→position index per level so cancel is O(1)
+(ch. 14.1's `std::map` question names the O(n) scan), preserving the
+price-time matching contract (ch. 04); (4) *the thread* — one thread
+per venue, fan-out only (ch. 11.3), preserving the total order on
+*that venue's* fills — the invariant reconciliation depends on (ch.
+11.7). The one change that would break everything is the one that
+violates the total order (a second thread applying fills, ch. 11.3) —
+and the *detection* is the bit-reproducibility test (Q4 below): run the
+replay twice, diff the event logs, red the day it breaks. The answer
+shape is ch. 14.6's rule 1 (invariants before structures): each upgrade
+is "keep invariant X, pay cost Y."
+
+**Q: Whiteboard: "Add a second strategy that trades the same symbol.
+What breaks?"**
+The *platform* survives; the *attribution* breaks. Shared correctly: the
+portfolio (one cash writer, ch. 05 — two strategies writing cash would
+be a race, the shared portfolio is the *feature*), the book (one
+authoritative matching engine, ch. 04), the risk gate (firm-level limits
+are correct as global, ch. 07), the kill switch (halts everything —
+correct). Breaks: *P&L attribution* — the OMS accumulates all fills into
+one `realizedDelta_` (ch. 05's `takeRealizedDelta()`), so per-strategy
+realized P&L does not exist; the fix is an owner tag on the `Order`
+(ch. 05's table is the home for it) and per-owner delta capture. And the
+*client table*: one OMS, one table — two strategies' orders live in one
+`std::map<OrderId, Order>` (fine for reconciliation, but each strategy's
+`find()` now walks a shared space; the strategy's own open-order set,
+ch. 08's trap state, stays per-strategy and is the part that must *not*
+be shared). The interview point: you cannot answer this from a blog
+post — the answer is "the platform is the part that stays, the
+attribution is the part that is new, and here is the field I would add"
+(ch. 08's box: "the platform is the part that stays fixed while the
+hypotheses rotate").
+
+**Q: This book's test suite verifies arithmetic. What is the single
+test you would add first, and why?**
+The *schedule* test: run the backtest twice with the same seed and diff
+the *event logs* (not the summary statistics). Every existing test
+asserts that the *numbers* are right; none asserts that the *order* is
+stable — and the order is the invariant that makes the numbers mean
+anything (the total order, ch. 03; no-look-ahead, ch. 09). It is the
+cheapest to write (the backtester is already deterministic by
+construction, ch. 09: "same seed → bit-identical feed, forever" — the
+test *pins* a property the code currently only *assumes*) and it is the
+one that would go red on the exact bug class that is hardest to find
+later: a reordered handler registration, a container whose iteration
+order changed, a `std::map` that became a `std::unordered_map` in a
+refactor (ch. 14.1's "name the complexity of the structure you chose" —
+this test names the *order* of the structure you chose). Ch. 14.3: the
+tests are the executable version of the invariants — this is the
+invariant no test currently guards.
+
+## Q&A: Finance & economics (the reasoning, not the memorization)
+
+§14.5 gives the numbers to quote; these are the questions that test
+whether the numbers mean anything.
+
+**Q: A backtest reports Sharpe 18. A live candidate reports Sharpe 2.
+Which would you trust more, and why?**
+The live one — *because* of the size. The book's own headline number
+(Sharpe 18.46, seed 42, ch. 10) comes from a synthetic feed that is too
+easy for a trend strategy: drift regimes, no gaps, no regime change
+against the strategy, no other participants — a number that good is
+*expected*, not evidence (ch. 09/10's "too-easy feed" caveat, stated
+every time the number is printed). Live Sharpe 1–3 is the credible band
+for a real strategy after costs (ch. 14.5's "1–3"); a live Sharpe
+*above* ~3–5 is the number that should make you hunt for a bug — hidden
+leverage, a survivorship-biased universe, a look-ahead in the data, or
+an overfit (ch. 09's ≥5–10 seeds and walk-forward exist to catch
+exactly this). The skill being tested: *know when a number is a red
+flag rather than a trophy* — and say "the backtest number is a
+plumbing check, not a performance estimate" before the interviewer
+asks.
+
+**Q: "Your maker strategy captures the full spread on every fill but
+still loses money. Explain the economics."**
+*Adverse selection* (ch. 04's taker/maker box): the fills you get are
+not a random sample of the order flow — "the orders that fill *fastest*
+are the ones where the price was about to move against you." Spread
+capture is measured on the *average* fill; P&L is realized on the
+*selected* fills, and the selection is negatively correlated with the
+next move. The informed flow shows up *first* (ch. 04) — it lifts your
+bid before the mid moves, and your fill is the top of the book at the
+worst price. The economics, stated as an identity: maker P&L = spread
+capture − adverse selection − (fees − rebates), and the first term is
+the only one a strategy can see *before* trading (you can model the
+spread; you cannot model who is on the other side). The fix is not to
+capture more spread but to *choose when to be the maker*: cancel/replace
+when the mid moves (ch. 04's queue position — "you cannot improve your
+queue position by cancelling and resubmitting" is the cost of that
+fix), or measure P&L *conditioned on fill speed* — the fast-fill bucket
+is the one that loses, and that bucket *is* the adverse selection, made
+visible.
+
+**Q: "How many shares should the strategy buy?" — answer as an
+economics question, not a capacity question.**
+Sizing is a *growth* optimization, not a notional limit. The Kelly
+frame: with win probability *p*, payoff odds *b*, the fraction *f* of
+the bankroll that maximizes the expected log-growth is *f\* = (p·b −
+q)/b* (q = 1 − p). The platform's fixed 200 shares (ch. 08) is a
+plumbing test, not a sizing decision — the question is what *f\** is
+for *this* strategy's *p* and *b*. The practical answer is *fractional*
+Kelly (¼–½ of *f\*)*, and the reason is the asymmetry: *p* and *b* are
+*estimates with error* (ch. 09's seed discipline — your *p* is the mean
+of a sample, not a known quantity), and overbetting against an
+overestimated edge is ruin-convex (you can lose at most what you have;
+you can gain unboundedly — the *downside* of a sizing error is
+bounded, the *upside* of being right is unbounded, so the penalty for
+overestimating the edge is *not* symmetric). Ch. 14.6's rule 5 applies
+to *p* directly: when you do not know the number, give the shape and the
+method ("here is how I would estimate *p* and *b* from the trade-level
+distribution, ch. 10, and how I would discount them").
+
+**Q: Why does the desk care about max drawdown more than CAGR?**
+Because the desk's constraint is *survival and withdrawal*, and CAGR
+has no denominator. The arithmetic of the asymmetry (ch. 14.5): −50%
+needs +100% to recover — a drawdown is not a symmetric excursion, it is
+a *compounding tax* on the recovery. Two strategies with identical CAGR
+and different drawdown profiles are not interchangeable: the one with
+the deeper drawdown either took more risk (higher variance, same mean)
+or hit a tail (a *different* risk, possibly one that will repeat —
+ch. 09's regime argument: the drawdown that came from a regime the
+strategy's horizon cannot see is the one that will come again). The
+manager's constraint is a *hard stop* (a drawdown at which the strategy
+is pulled, whatever the CAGR), so the comparison statistic that matches
+the decision is CAGR *conditioned on drawdown tolerance* — Calmar
+(CAGR / maxDD) or Sharpe (which is CAGR / *volatility*, the
+drawdown's leading indicator). CAGR alone is a number with no
+denominator; the interview test is whether you reach for the
+denominator before the numerator.
+
+## Try it yourself (interview practice)
+
+1. **The pitch, in your own words.** Write your own 60-second version of
+   the §14.6 pitch (≤100 words): the bus contract, the book, the OMS
+   and the single writer of cash, the portfolio, the kill switch,
+   one-driver-two-sources. Then a 10-second version for "so what did you
+   build?" Check both against the rules: does the 60-second version
+   contain at least one *correctness-before-performance* decision,
+   stated as a trade (ch. 14.6's rules 2–4)? The failure mode is a
+   pitch that lists components without a *why* — a component list is
+   what a README is for; the pitch is the *invariants*.
+2. **The trap story, as a one-pager.** Pick one "trap we hit" from ch.
+   02–10 and write: the *symptom* (what the numbers looked like — "every
+   trade's P&L was zero," ch. 06; "exactly one order over 250
+   sessions," ch. 08), the *fix* (the code change), the *rule*
+   (general, no code — "the performing handler hands the result
+   forward," ch. 06; "register interest before the operation that can
+   complete synchronously," ch. 05/08), and the *test* that pins it.
+   Then answer the follow-up out loud: "How would you have caught it
+   earlier?" For the ch. 08 trap the answer is "a test through the
+   *real* engine, not a fake OMS — the fake returns without filling, so
+   the bug is invisible in the unit test and visible only in the
+   backtest" (ch. 08's trap, stated generally). The tell of a weak
+   answer: a rule with no *symptom* (you cannot have hit the bug if you
+   cannot describe the numbers).
+3. **The follow-up chain.** Take any four questions from §14.1 (or from
+   the Q&A above) and, for each, write the *second-order* and
+   *third-order* follow-up an interviewer would actually ask, with the
+   one-sentence answer. Target: every chain terminates in a *number* or
+   an *invariant*, never in a restatement ("why int64?" → "what if
+   price·qty overflowed?" → "10¹⁴ vs. 9.2×10¹⁸ — show the bound, ch.
+   02"). Ch. 14.6's rule 5 is the fallback: when a chain would end in a
+   number you do not know, end it in the *shape and the method* instead
+   ("impact grows with √(Q/V), here is how I would fit the constant on
+   real data") — a complete answer, by the chapter's own standard.
 
 ## Where to go next
 
